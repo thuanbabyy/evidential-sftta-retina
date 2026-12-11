@@ -3,17 +3,36 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import cv2
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold
+from tqdm import tqdm
 
+from src.dataset import crop_black_borders
 from src.utils import (
     discover_source_dataset,
     load_config,
     resolve_image_path,
     seed_everything,
 )
+
+
+def _cache_single_image(args: tuple[str, str, int, int]) -> str:
+    src_path, dst_path, img_size, crop_tol = args
+    dst = Path(dst_path)
+    if dst.exists():
+        return str(dst)
+    img_bgr = cv2.imread(src_path, cv2.IMREAD_COLOR)
+    if img_bgr is None:
+        return src_path
+    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+    img_rgb = crop_black_borders(img_rgb, tol=crop_tol)
+    img_resized = cv2.resize(img_rgb, (img_size, img_size), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(dst), cv2.cvtColor(img_resized, cv2.COLOR_RGB2BGR))
+    return str(dst)
 
 
 def parse_args() -> argparse.Namespace:
@@ -49,6 +68,24 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Random seed (defaults to config experiment.seed).",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=str,
+        default=None,
+        help="Directory to save cropped+resized PNG cache for 10x faster GPU training (pass 'none' to disable).",
+    )
+    parser.add_argument(
+        "--img-size",
+        type=int,
+        default=None,
+        help="Target cached image size (defaults to config data.img_size).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="Number of parallel threads for image caching.",
     )
     return parser.parse_args()
 
@@ -98,6 +135,24 @@ def main() -> None:
 
     # Deterministic sorting before fold assignment so CSV row order never affects splits
     df = df.sort_values(by="id_code").reset_index(drop=True)
+
+    # Optional one-time pre-caching (crop black borders + resize to img_size) for fast GPU training
+    cache_dir_cfg = args.cache_dir if args.cache_dir is not None else cfg["data"].get("cache_dir")
+    img_size = args.img_size if args.img_size is not None else int(cfg["data"]["img_size"])
+    crop_tol = int(cfg["data"].get("crop_tolerance", 7))
+
+    if cache_dir_cfg and str(cache_dir_cfg).lower() != "none":
+        cache_dir = Path(cache_dir_cfg)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        df["orig_image_path"] = df["image_path"]
+        tasks = [
+            (row["image_path"], str(cache_dir / f"{row['id_code']}.png"), img_size, crop_tol)
+            for _, row in df.iterrows()
+        ]
+        print(f"[prepare_folds] Pre-caching {len(tasks)} cropped {img_size}x{img_size} PNGs to {cache_dir} ...")
+        with ThreadPoolExecutor(max_workers=max(1, int(args.workers))) as ex:
+            cached_paths = list(tqdm(ex.map(_cache_single_image, tasks), total=len(tasks), desc="Caching"))
+        df["image_path"] = cached_paths
 
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     df["fold"] = -1

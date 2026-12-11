@@ -136,12 +136,16 @@ def preprocess_fundus_image(
       - "rfft": Auto-crop + resize + 2D rFFT illumination normalization
       - "hybrid": Auto-crop + resize + blend of 2D rFFT and Ben Graham normalization
     """
-    if crop_borders:
+    already_sized = (img_rgb.shape[0] == img_size and img_rgb.shape[1] == img_size)
+    if crop_borders and not already_sized:
         img_rgb = crop_black_borders(img_rgb, tol=crop_tolerance)
 
-    img_resized = cv2.resize(
-        img_rgb, (img_size, img_size), interpolation=cv2.INTER_AREA
-    )
+    if img_rgb.shape[0] != img_size or img_rgb.shape[1] != img_size:
+        img_resized = cv2.resize(
+            img_rgb, (img_size, img_size), interpolation=cv2.INTER_AREA
+        )
+    else:
+        img_resized = img_rgb
 
     mode = preprocess_mode.lower()
     if mode == "raw":
