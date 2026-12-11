@@ -190,8 +190,11 @@ We evaluate five complementary axes:
 Table~\ref{tab:5fold} reports per-fold, Mean $\pm$ Std, and Pooled Out-of-Fold (OOF) performance of \texttt{EvidentialEdgeRetina} across all five stratified folds of APTOS 2019. Despite containing only $1.159$M parameters, our model achieves a highly consistent 5-fold QWK of $\mathbf{0.8985 \pm 0.0099}$ (range $0.8869$--$0.9081$), Macro AUC of $\mathbf{0.9231 \pm 0.0058}$, and Referable DR AUC of $\mathbf{0.9721 \pm 0.0057}$ with mean RDR sensitivity of $\mathbf{93.01\% \pm 2.13\%}$ and specificity of $\mathbf{92.83\% \pm 2.36\%}$---substantially exceeding typical autonomous primary-care DR screening benchmarks ($85\%$ sensitivity / $82.5\%$ specificity \cite{abramoff2018pivotal}). Crucially, epistemic uncertainty $u=K/S$ achieves a 5-fold Misclassification Detection AUROC of $\mathbf{0.8253 \pm 0.0069}$; across all $3{,}662$ pooled OOF samples, mean uncertainty on misclassified cases ($u=0.5404$) is nearly double that of correctly classified cases ($u=0.2833$).
 
 \begin{table}[t]
+\centering
 \caption{5-Fold Stratified Cross-Validation performance of \texttt{EvidentialEdgeRetina} (\texttt{edgenext\_xx\_small}, $1.159$M params) on APTOS 2019 ($N=3{,}662$).}\label{tab:5fold}
-\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lccccccccc}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccccc}
 \toprule
 Fold & Best Ep & QWK & Macro AUC & BalAcc & RDR AUC & RDR Sens & RDR Spec & ECE & Miscls AUROC \\
 \midrule
@@ -204,7 +207,8 @@ Fold 4 & 29 & 0.8869 & 0.9188 & 0.6674 & 0.9722 & 0.9293 & 0.9448 & 0.0757 & 0.8
 \textbf{Mean $\pm$ Std} & --- & \textbf{0.8985$\pm$0.0099} & \textbf{0.9231$\pm$0.0058} & \textbf{0.6645$\pm$0.0406} & \textbf{0.9721$\pm$0.0057} & \textbf{0.9301$\pm$0.0213} & \textbf{0.9283$\pm$0.0236} & \textbf{0.1060$\pm$0.0311} & \textbf{0.8253$\pm$0.0069} \\
 \textbf{Pooled OOF} & --- & 0.8985 & 0.9188 & 0.6647 & 0.9711 & 0.9301 & 0.9283 & 0.1018 & 0.8186 \\
 \botrule
-\end{tabular*}
+\end{tabular}%
+}
 \end{table}
 
 \subsection{Ablation Study}
@@ -216,8 +220,11 @@ Table~\ref{tab:ablation} dissects the contribution of each architectural, loss, 
 \end{enumerate}
 
 \begin{table}[t]
+\centering
 \caption{Ablation study of \texttt{EvidentialEdgeRetina} components on APTOS 2019 (Fold~0, all variants $1.159$M params).}\label{tab:ablation}
-\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llcccccc}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
 \toprule
 Variant & Preprocess & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls AUROC $\uparrow$ \\
 \midrule
@@ -228,7 +235,8 @@ Variant & Preprocess & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & M
 \texttt{full\_ben\_graham} & Ben Graham only & \textbf{0.9118} & 0.9179 & 0.6666 & 0.9684 & 0.1009 & 0.8199 \\
 \texttt{full\_rfft} & 2D rFFT only & 0.8778 & 0.8958 & 0.5789 & 0.9594 & 0.1180 & 0.8154 \\
 \botrule
-\end{tabular*}
+\end{tabular}%
+}
 \end{table}
 
 \subsection{Selective Prediction and Uncertainty Calibration}
@@ -258,8 +266,11 @@ Table~\ref{tab:tta} and Figure~\ref{fig:tta_edge}(a) present zero-source test-ti
 \end{enumerate}
 
 \begin{table}[t]
+\centering
 \caption{Zero-source online Test-Time Adaptation on external Messidor-2 ($N=1{,}744$) and APTOS Fold~0 Stress-Test ($N=733$) under Clean and Cataract/Blur streams.}\label{tab:tta}
-\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllccccccc}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllccccccc}
 \toprule
 Target Dataset & Condition & Method & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls AUROC & Mean $u$ \\
 \midrule
@@ -291,7 +302,8 @@ Target Dataset & Condition & Method & QWK & Macro AUC & BalAcc & RDR AUC & ECE $
 & & SHOT        & 0.8129 & 0.8796 & \textbf{0.5385} & 0.9584 & 0.0635 & 0.8181 & 0.3110 \\
 & & Ours (UG-SFTTA) & \textbf{0.8141} & \textbf{0.8805} & \textbf{0.5385} & 0.9583 & \textbf{0.0625} & \textbf{0.8204} & 0.3125 \\
 \botrule
-\end{tabular*}
+\end{tabular}%
+}
 \end{table}
 
 \subsection{Edge Deployment, ONNX Quantization Fidelity, and CPU Latency}
@@ -300,8 +312,11 @@ Table~\ref{tab:edge} and Figure~\ref{fig:tta_edge}(b) benchmark single-thread CP
 Table~\ref{tab:quant} confirms quantization fidelity on APTOS 2019 Fold~0: dynamic INT8 quantization reduces ONNX storage by **$3.18\times$** ($4.58\rightarrow1.44$ MB) while preserving QWK ($0.9044\rightarrow0.9015$, $\Delta=-0.0029$) and slightly improving Macro AUC ($0.9180\rightarrow0.9185$), RDR AUC ($0.9671\rightarrow0.9680$), ECE ($0.0950\rightarrow0.0904$), and Misclassification AUROC ($0.8298\rightarrow0.8338$). Notably, dynamic INT8 exhibits higher 1-thread x86 latency ($27.55$ ms) than FP32 ($15.65$ ms) because ONNX Runtime inserts per-operator dynamic quantize/dequantize nodes around depthwise convolutions and LayerNorm on non-VNNI x86 CPUs; on dedicated INT8 ARM/NPU edge accelerators with static quantization, the $3.18\times$ weight compression directly translates to memory-bandwidth speedup.
 
 \begin{table}[t]
+\centering
 \caption{Edge efficiency benchmark in ONNX Runtime (1-thread CPU, $256\times256$ input, 100 timed runs after 20 warmups).}\label{tab:edge}
-\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lccccccc}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
 \toprule
 Model & Prec. & Params (M) & GFLOPs & ONNX (MB) & Latency (ms) & FPS & Peak RSS (MB) \\
 \midrule
@@ -313,19 +328,24 @@ Model & Prec. & Params (M) & GFLOPs & ONNX (MB) & Latency (ms) & FPS & Peak RSS 
 \texttt{densenet121} (Baseline) & FP32 & 6.959 & 7.401 & 26.54 & 80.87 $\pm$ 3.21 & 12.4 & 1247.3 \\
 \texttt{resnet50} (Baseline) & FP32 & 23.518 & 10.793 & 75.68 & 103.02 $\pm$ 2.78 & 9.7 & 1359.5 \\
 \botrule
-\end{tabular*}
+\end{tabular}%
+}
 \end{table}
 
 \begin{table}[t]
+\centering
 \caption{ONNX FP32 vs.\ Dynamic INT8 quantization fidelity on APTOS 2019 Fold~0.}\label{tab:quant}
-\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccc}
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
 \toprule
 Exported Model & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls AUROC $\uparrow$ \\
 \midrule
 \texttt{edgenext\_xx\_small\_fp32} & 0.9044 & 0.9180 & 0.6464 & 0.9671 & 0.0950 & 0.8298 \\
 \texttt{edgenext\_xx\_small\_int8} & 0.9015 & 0.9185 & 0.6461 & 0.9680 & 0.0904 & 0.8338 \\
 \botrule
-\end{tabular*}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure}[t]
