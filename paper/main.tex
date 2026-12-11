@@ -24,10 +24,9 @@
 
 \title[Evidential-SFTTA-Retina]{Evidential-SFTTA-Retina: Uncertainty-Gated Source-Free Test-Time Adaptation for Lightweight Diabetic Retinopathy Screening}
 
-\author*[1]{\fnm{First} \sur{Author}}\email{corresponding.author@institution.edu}
-\author[1]{\fnm{Second} \sur{Author}}
+\author*[1]{\fnm{Nguyen Xuan} \sur{Thuan}}\email{boysthuan9@gmail.com}
 
-\affil*[1]{\orgdiv{Department of Computer Science and Biomedical Engineering}, \orgname{Institution Name}, \orgaddress{\city{City}, \country{Country}}}
+\affil*[1]{\orgname{Independent Researcher}, \orgaddress{\country{Vietnam}}}
 
 \abstract{
 Deploying deep learning models for automated diabetic retinopathy (DR) screening in resource-constrained primary-care clinics faces three coupled barriers: strict clinical privacy regulations that prohibit retaining source hospital data during deployment, severe domain shifts caused by heterogeneous fundus cameras and media opacities such as cataracts, and stringent edge hardware constraints that preclude heavyweight backbones or multi-pass uncertainty estimation. To address these challenges, we propose \textbf{Evidential-SFTTA-Retina}, an end-to-end lightweight screening framework integrating (i) hybrid frequency--spatial optical fundus normalization combining 2D real Fast Fourier Transform (rFFT) low-frequency illumination suppression in the CIE-LAB luminance channel with Ben Graham local contrast enhancement; (ii) \texttt{EvidentialEdgeRetina}, a 1.159M-parameter architecture pairing an \texttt{EdgeNeXt-XX-Small} backbone with a single-pass Evidential Dirichlet Head trained via a class-weighted evidential MSE, KL-annealing, and ordinal expected-grade objective; and (iii) \textbf{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}, which adapts only normalization affine parameters online using an adaptive batch-quantile uncertainty gate $w(x)=\mathbb{I}(u<\tau_u)(1-u)^2$ coupled with stochastic weight restoration ($p=0.01$). Across 5-fold stratified cross-validation on APTOS 2019 ($N=3{,}662$), our model achieves a Quadratic Weighted Kappa (QWK) of $0.8985\pm0.0099$, Macro AUC of $0.9231\pm0.0058$, and Referable DR AUC of $0.9721\pm0.0057$ (sensitivity $93.01\%$, specificity $92.83\%$), while reducing the selective-prediction Area Under Risk--Coverage Curve (AURC) by $40.9\%$ relative to a Softmax entropy baseline ($0.05455$ vs.\ $0.09227$) and elevating QWK to $0.9268$ at $80\%$ automated coverage. Exported to ONNX Runtime (1-thread CPU), the FP32 model requires only $0.514$ GFLOPs, $4.58$ MB storage, and $15.65\pm1.99$ ms/image ($63.9$ FPS)---$6.58\times$ faster and $20.3\times$ smaller than ResNet-50---while dynamic INT8 quantization compresses storage to $1.44$ MB with negligible QWK drift ($0.9044\rightarrow0.9015$). Under zero-source cross-dataset evaluation on Messidor-2 ($N=1{,}744$) and simulated cataract degradation, UG-SFTTA achieves the highest QWK ($0.4951$) and lowest ECE ($0.2059$) on clean Messidor-2 (outperforming Source-Only, BN-Adapt, TENT by $+0.0259$ QWK, and SHOT), eliminates TENT's severe cataract collapse on Messidor-2 ($+0.0357$ QWK over TENT; highest Misclassification AUROC $0.6337$), and ranks first across QWK ($0.8141$), Macro AUC ($0.8805$), ECE ($0.0625$), and Misclassification AUROC ($0.8204$) under the APTOS cataract stress-test. Code is publicly available at \url{https://github.com/thuanbabyy/evidential-sftta-retina}.
@@ -393,11 +392,11 @@ We presented \textbf{Evidential-SFTTA-Retina}, a privacy-preserving, edge-ready 
 
 \begin{itemize}
     \item \textbf{Funding}: No external funding was received for conducting this study.
-    \item \textbf{Competing Interests}: The authors declare no competing financial or non-financial interests.
+    \item \textbf{Competing Interests}: The author declares no competing financial or non-financial interests.
     \item \textbf{Ethics Approval}: This study exclusively utilized publicly available, de-identified retinal fundus datasets (APTOS 2019 and Messidor-2); institutional review board approval was not required.
     \item \textbf{Data Availability}: The APTOS 2019 dataset is publicly available at \url{https://www.kaggle.com/c/aptos2019-blindness-detection}, and the Messidor-2 dataset is publicly available via the Messidor consortium \cite{decenciere2014feedback}.
     \item \textbf{Code Availability}: Complete PyTorch training, ablation, ONNX edge benchmarking, UG-SFTTA, and figure-generation code is publicly available at \url{https://github.com/thuanbabyy/evidential-sftta-retina}.
-    \item \textbf{Author Contributions}: All authors contributed to study conceptualization, experimental design, implementation, result analysis, and manuscript preparation.
+    \item \textbf{Author Contributions}: Nguyen Xuan Thuan conceived the study, designed the methodology, implemented the code and experiments, analyzed the results, and wrote the manuscript.
 \end{itemize}
 
 \bibliography{references}
