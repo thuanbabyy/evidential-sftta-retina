@@ -17,6 +17,7 @@
 \usepackage{algorithmicx}
 \usepackage{algpseudocode}
 \usepackage{listings}
+\usepackage{hyperref}
 
 \raggedbottom
 
@@ -59,7 +60,7 @@ To jointly resolve edge efficiency, single-pass reliability, privacy preservatio
 \section{Related Work}\label{sec:related}
 
 \subsection{Lightweight Networks for Diabetic Retinopathy Screening}
-Early automated DR systems relied on heavy architectures such as Inception-v3 \cite{gulshan2016development}, ResNet-50 \cite{he2016deep}, and DenseNet-121 \cite{huang2017densely} to capture fine-grained microaneurysms, intraretinal hemorrhages, and hard exudates. While effective on GPU servers, their high FLOPs and memory bandwidth hinder deployment on embedded clinic terminals. Recent efficient architectures—including EfficientNet \cite{tan2019efficientnet}, MobileNetV4 \cite{qin2024mobilenetv4}, and hybrid CNN--Transformer networks such as EdgeNeXt \cite{maaz2022edgenext}—significantly reduce parameter counts via inverted bottlenecks and split depth-wise transpose attention. However, lightweight DR classifiers trained with standard cross-entropy remain vulnerable to overconfident mispredictions under domain shift and lack built-in epistemic uncertainty estimation.
+Early automated DR systems relied on heavy architectures such as Inception-v3 \cite{gulshan2016development}, ResNet-50 \cite{he2016deep}, and DenseNet-121 \cite{huang2017densely} to capture fine-grained microaneurysms, intraretinal hemorrhages, and hard exudates. While effective on GPU servers, their high FLOPs and memory bandwidth hinder deployment on embedded clinic terminals. Recent efficient architectures---including EfficientNet \cite{tan2019efficientnet}, MobileNetV4 \cite{qin2024mobilenetv4}, and hybrid CNN--Transformer networks such as EdgeNeXt \cite{maaz2022edgenext}---significantly reduce parameter counts via inverted bottlenecks and split depth-wise transpose attention. However, lightweight DR classifiers trained with standard cross-entropy remain vulnerable to overconfident mispredictions under domain shift and lack built-in epistemic uncertainty estimation.
 
 \subsection{Uncertainty Quantification and Selective Prediction in Medical AI}
 Reliable clinical triage depends on accurately flagging uncertain predictions for human review (selective classification) \cite{geifman2017selective,leibig2017leveraging}. Standard softmax probabilities are notoriously miscalibrated under distribution shift \cite{guo2017calibration}. Sampling-based approaches such as MC Dropout \cite{gal2016dropout} and Deep Ensembles \cite{lakshminarayanan2017simple} improve calibration but violate single-pass edge latency budgets. Evidential Deep Learning (EDL) \cite{sensoy2018evidential} resolves this bottleneck by parameterizing a Dirichlet distribution over class probabilities in a single forward pass, explicitly separating predictive confidence from epistemic vacuity $u=K/S$. Recent studies have applied EDL to multi-view or multi-model DR grading \cite{huang2023reliable}; our work extends EDL to ultra-lightweight edge backbones ($<1.2$M parameters) with ordinal DR regularization and directly couples epistemic vacuity to source-free test-time adaptation.
@@ -120,7 +121,7 @@ The complete source training objective is:
 with $\lambda_{\text{ord}} = 0.15$.
 
 \subsection{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}
-At test time on an unlabeled target stream, we freeze all convolutional, attention, and linear classifier parameters, exposing only the affine scale and shift parameters $\Theta_{\text{norm}} = \{(\gamma_\ell, \beta_\ell)\}$ of normalization layers (`BatchNorm`, `LayerNorm`, `GroupNorm`). For each incoming mini-batch $\mathcal{B}_t = \{x_i\}_{i=1}^{B}$, we compute probabilities $\mathbf{p}_i$ and epistemic uncertainty $u_i = K/S_i$ via Eq.~(\ref{eq:probs_u}).
+At test time on an unlabeled target stream, we freeze all convolutional, attention, and linear classifier parameters, exposing only the affine scale and shift parameters $\Theta_{\text{norm}} = \{(\gamma_\ell, \beta_\ell)\}$ of normalization layers (\texttt{BatchNorm}, \texttt{LayerNorm}, \texttt{GroupNorm}). For each incoming mini-batch $\mathcal{B}_t = \{x_i\}_{i=1}^{B}$, we compute probabilities $\mathbf{p}_i$ and epistemic uncertainty $u_i = K/S_i$ via Eq.~(\ref{eq:probs_u}).
 
 To shield adaptation from cataract-blurred or ambiguous target images, we compute an \textbf{Adaptive Batch Quantile Threshold} $\tau_u = \text{Quantile}_q(\{u_i\}_{i=1}^{B})$ ($q=0.70$) and assign each sample a smooth confidence gate:
 \begin{equation}\label{eq:gate}
@@ -205,7 +206,7 @@ Fold 4 & 29 & 0.8869 & 0.9188 & 0.6674 & 0.9722 & 0.9293 & 0.9448 & 0.0757 & 0.8
 \midrule
 \textbf{Mean $\pm$ Std} & --- & \textbf{0.8985$\pm$0.0099} & \textbf{0.9231$\pm$0.0058} & \textbf{0.6645$\pm$0.0406} & \textbf{0.9721$\pm$0.0057} & \textbf{0.9301$\pm$0.0213} & \textbf{0.9283$\pm$0.0236} & \textbf{0.1060$\pm$0.0311} & \textbf{0.8253$\pm$0.0069} \\
 \textbf{Pooled OOF} & --- & 0.8985 & 0.9188 & 0.6647 & 0.9711 & 0.9301 & 0.9283 & 0.1018 & 0.8186 \\
-\botrule
+\bottomrule
 \end{tabular}%
 }
 \end{table}
@@ -233,13 +234,13 @@ Variant & Preprocess & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & M
 \texttt{no\_optical\_norm} & Raw & 0.9090 & 0.9242 & \textbf{0.7003} & 0.9721 & 0.1054 & 0.8166 \\
 \texttt{full\_ben\_graham} & Ben Graham only & \textbf{0.9118} & 0.9179 & 0.6666 & 0.9684 & 0.1009 & 0.8199 \\
 \texttt{full\_rfft} & 2D rFFT only & 0.8778 & 0.8958 & 0.5789 & 0.9594 & 0.1180 & 0.8154 \\
-\botrule
+\bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \subsection{Selective Prediction and Uncertainty Calibration}
-Figure~\ref{fig:selective} illustrates the selective prediction rejection curves on pooled OOF predictions when samples with the highest uncertainty are deferred to an ophthalmologist. Our Evidential uncertainty $u=K/S$ achieves an **AURC of $0.05455$** compared to **$0.09227$** for the Softmax Entropy baseline (\texttt{no\_evidential})---a **$40.9\%$ relative reduction in selective risk**. Referring just the $20\%$ most uncertain cases ($80\%$ automated clinic coverage) increases QWK from **$0.8985 \rightarrow 0.9268$** ($+0.0283$) and classification accuracy from **$81.87\% \rightarrow 87.71\%$** ($+5.84\%$). At $70\%$ coverage, automated QWK reaches **$0.9339$**.
+Figure~\ref{fig:selective} illustrates the selective prediction rejection curves on pooled OOF predictions when samples with the highest uncertainty are deferred to an ophthalmologist. Our Evidential uncertainty $u=K/S$ achieves an \textbf{AURC of $0.05455$} compared to \textbf{$0.09227$} for the Softmax Entropy baseline (\texttt{no\_evidential})---a \textbf{$40.9\%$ relative reduction in selective risk}. Referring just the $20\%$ most uncertain cases ($80\%$ automated clinic coverage) increases QWK from \textbf{$0.8985 \rightarrow 0.9268$} ($+0.0283$) and classification accuracy from \textbf{$81.87\% \rightarrow 87.71\%$} ($+5.84\%$). At $70\%$ coverage, automated QWK reaches \textbf{$0.9339$}.
 
 \begin{figure}[t]
     \centering
@@ -247,7 +248,7 @@ Figure~\ref{fig:selective} illustrates the selective prediction rejection curves
     \caption{Selective prediction rejection curves on APTOS 2019. (a) QWK and (b) Accuracy as a function of automated screening coverage when deferring the highest-uncertainty cases to specialists. Evidential vacuity $u=K/S$ reduces AURC by $40.9\%$ relative to Softmax entropy ($0.05455$ vs.\ $0.09227$).}\label{fig:selective}
 \end{figure}
 
-Figure~\ref{fig:ood} examines epistemic uncertainty behavior across both misclassification detection (APTOS pooled OOF, AUROC $=0.8186$) and severe optical blur on Messidor-2. Interestingly, under severe cataract blur on Messidor-2, mean epistemic uncertainty slightly *decreases* ($0.2001\rightarrow0.1814$, blur OOD AUROC $=0.4795$). This reveals an important clinically relevant failure mode that we term **blur-induced lesion erasure**: aggressive Gaussian defocus smooths out tiny microaneurysms and punctate hemorrhages, causing diseased retinas to visually mimic smooth, lesion-free Grade~0 fundi, thereby inducing overconfident ``No DR'' predictions. We analyze clinical safeguards against this phenomenon in Section~\ref{sec:discussion}.
+Figure~\ref{fig:ood} examines epistemic uncertainty behavior across both misclassification detection (APTOS pooled OOF, AUROC $=0.8186$) and severe optical blur on Messidor-2. Interestingly, under severe cataract blur on Messidor-2, mean epistemic uncertainty slightly \textit{decreases} ($0.2001\rightarrow0.1814$, blur OOD AUROC $=0.4795$). This reveals an important clinically relevant failure mode that we term \textbf{blur-induced lesion erasure}: aggressive Gaussian defocus smooths out tiny microaneurysms and punctate hemorrhages, causing diseased retinas to visually mimic smooth, lesion-free Grade~0 fundi, thereby inducing overconfident ``No DR'' predictions. We analyze clinical safeguards against this phenomenon in Section~\ref{sec:discussion}.
 
 \begin{figure}[t]
     \centering
@@ -300,15 +301,15 @@ Target Dataset & Condition & Method & QWK & Macro AUC & BalAcc & RDR AUC & ECE $
 & & TENT        & 0.8066 & 0.8765 & 0.5277 & \textbf{0.9587} & 0.0654 & 0.8164 & 0.3050 \\
 & & SHOT        & 0.8129 & 0.8796 & \textbf{0.5385} & 0.9584 & 0.0635 & 0.8181 & 0.3110 \\
 & & Ours (UG-SFTTA) & \textbf{0.8141} & \textbf{0.8805} & \textbf{0.5385} & 0.9583 & \textbf{0.0625} & \textbf{0.8204} & 0.3125 \\
-\botrule
+\bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \subsection{Edge Deployment, ONNX Quantization Fidelity, and CPU Latency}
-Table~\ref{tab:edge} and Figure~\ref{fig:tta_edge}(b) benchmark single-thread CPU deployment in ONNX Runtime against standard medical vision backbones and an alternative lightweight ConvNet (\texttt{MobileNetV4-Conv-Small}). Our \texttt{EdgeNeXt-XX-Small} (FP32) achieves **$15.65\pm1.99$ ms/image ($63.9$ FPS)** on a single CPU thread with **$1.159$M parameters**, **$0.514$ GFLOPs**, and **$4.58$ MB** disk footprint---well below our $<2.5$M parameter and $<20$ ms edge targets. Relative to \texttt{ResNet-50} ($103.02$ ms, $23.518$M, $75.68$ MB), our model is **$6.58\times$ faster**, **$20.3\times$ fewer parameters**, **$21.0\times$ fewer GFLOPs**, and **$16.5\times$ smaller on disk**; relative to \texttt{DenseNet-121} ($80.87$ ms), it is **$5.17\times$ faster**; and relative to \texttt{EfficientNet-B0} ($21.31$ ms), it is **$1.36\times$ faster** with $3.46\times$ fewer parameters.
+Table~\ref{tab:edge} and Figure~\ref{fig:tta_edge}(b) benchmark single-thread CPU deployment in ONNX Runtime against standard medical vision backbones and an alternative lightweight ConvNet (\texttt{MobileNetV4-Conv-Small}). Our \texttt{EdgeNeXt-XX-Small} (FP32) achieves \textbf{$15.65\pm1.99$ ms/image ($63.9$ FPS)} on a single CPU thread with \textbf{$1.159$M parameters}, \textbf{$0.514$ GFLOPs}, and \textbf{$4.58$ MB} disk footprint---well below our $<2.5$M parameter and $<20$ ms edge targets. Relative to \texttt{ResNet-50} ($103.02$ ms, $23.518$M, $75.68$ MB), our model is \textbf{$6.58\times$ faster}, \textbf{$20.3\times$ fewer parameters}, \textbf{$21.0\times$ fewer GFLOPs}, and \textbf{$16.5\times$ smaller on disk}; relative to \texttt{DenseNet-121} ($80.87$ ms), it is \textbf{$5.17\times$ faster}; and relative to \texttt{EfficientNet-B0} ($21.31$ ms), it is \textbf{$1.36\times$ faster} with $3.46\times$ fewer parameters.
 
-Table~\ref{tab:quant} confirms quantization fidelity on APTOS 2019 Fold~0: dynamic INT8 quantization reduces ONNX storage by **$3.18\times$** ($4.58\rightarrow1.44$ MB) while preserving QWK ($0.9044\rightarrow0.9015$, $\Delta=-0.0029$) and slightly improving Macro AUC ($0.9180\rightarrow0.9185$), RDR AUC ($0.9671\rightarrow0.9680$), ECE ($0.0950\rightarrow0.0904$), and Misclassification AUROC ($0.8298\rightarrow0.8338$). Notably, dynamic INT8 exhibits higher 1-thread x86 latency ($27.55$ ms) than FP32 ($15.65$ ms) because ONNX Runtime inserts per-operator dynamic quantize/dequantize nodes around depthwise convolutions and LayerNorm on non-VNNI x86 CPUs; on dedicated INT8 ARM/NPU edge accelerators with static quantization, the $3.18\times$ weight compression directly translates to memory-bandwidth speedup.
+Table~\ref{tab:quant} confirms quantization fidelity on APTOS 2019 Fold~0: dynamic INT8 quantization reduces ONNX storage by \textbf{$3.18\times$} ($4.58\rightarrow1.44$ MB) while preserving QWK ($0.9044\rightarrow0.9015$, $\Delta=-0.0029$) and slightly improving Macro AUC ($0.9180\rightarrow0.9185$), RDR AUC ($0.9671\rightarrow0.9680$), ECE ($0.0950\rightarrow0.0904$), and Misclassification AUROC ($0.8298\rightarrow0.8338$). Notably, dynamic INT8 exhibits higher 1-thread x86 latency ($27.55$ ms) than FP32 ($15.65$ ms) because ONNX Runtime inserts per-operator dynamic quantize/dequantize nodes around depthwise convolutions and LayerNorm on non-VNNI x86 CPUs; on dedicated INT8 ARM/NPU edge accelerators with static quantization, the $3.18\times$ weight compression directly translates to memory-bandwidth speedup.
 
 \begin{table}[t]
 \centering
@@ -326,7 +327,7 @@ Model & Prec. & Params (M) & GFLOPs & ONNX (MB) & Latency (ms) & FPS & Peak RSS 
 \texttt{efficientnet\_b0} (Baseline) & FP32 & 4.014 & 1.004 & 15.20 & 21.31 $\pm$ 0.69 & 46.9 & 1103.7 \\
 \texttt{densenet121} (Baseline) & FP32 & 6.959 & 7.401 & 26.54 & 80.87 $\pm$ 3.21 & 12.4 & 1247.3 \\
 \texttt{resnet50} (Baseline) & FP32 & 23.518 & 10.793 & 75.68 & 103.02 $\pm$ 2.78 & 9.7 & 1359.5 \\
-\botrule
+\bottomrule
 \end{tabular}%
 }
 \end{table}
@@ -342,7 +343,7 @@ Exported Model & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls 
 \midrule
 \texttt{edgenext\_xx\_small\_fp32} & 0.9044 & 0.9180 & 0.6464 & 0.9671 & 0.0950 & 0.8298 \\
 \texttt{edgenext\_xx\_small\_int8} & 0.9015 & 0.9185 & 0.6461 & 0.9680 & 0.0904 & 0.8338 \\
-\botrule
+\bottomrule
 \end{tabular}%
 }
 \end{table}
@@ -368,10 +369,10 @@ Figure~\ref{fig:layercam} visualizes LayerCAM \cite{jiang2021layercam} attention
 Our empirical findings yield four actionable lessons for real-world Edge Medical AI deployment:
 
 \noindent\textbf{1. Clinical Utility of Single-Pass Evidential Triage.}
-In decentralized primary-care clinics, an autonomous screening model does not need to resolve every ambiguous retina alone—it must reliably flag difficult cases for tertiary referral. Reducing AURC by $40.9\%$ over Softmax entropy while operating at $15.65$ ms on a single CPU thread demonstrates that Evidential Dirichlet Heads provide an ideal accuracy--uncertainty--latency Pareto point for portable screening cameras.
+In decentralized primary-care clinics, an autonomous screening model does not need to resolve every ambiguous retina alone---it must reliably flag difficult cases for tertiary referral. Reducing AURC by $40.9\%$ over Softmax entropy while operating at $15.65$ ms on a single CPU thread demonstrates that Evidential Dirichlet Heads provide an ideal accuracy--uncertainty--latency Pareto point for portable screening cameras.
 
 \medskip\noindent\textbf{2. LayerNorm vs.\ BatchNorm in Source-Free TTA.}
-Our cross-dataset benchmark highlights a frequently overlooked architectural detail: modern lightweight hybrid backbones such as \texttt{EdgeNeXt-XX-Small} predominantly employ \texttt{LayerNorm}, rendering statistics-only \texttt{BN-Adapt} completely inert. Conversely, pure convolutional backbones such as \texttt{MobileNetV4-Conv-Small} ($5.08$ ms 1-thread CPU latency, $2.499$M params) utilize \texttt{BatchNorm2d} throughout and may further amplify BN-statistics adaptation under covariate shift—a promising avenue for future hybrid evaluation.
+Our cross-dataset benchmark highlights a frequently overlooked architectural detail: modern lightweight hybrid backbones such as \texttt{EdgeNeXt-XX-Small} predominantly employ \texttt{LayerNorm}, rendering statistics-only \texttt{BN-Adapt} completely inert. Conversely, pure convolutional backbones such as \texttt{MobileNetV4-Conv-Small} ($5.08$ ms 1-thread CPU latency, $2.499$M params) utilize \texttt{BatchNorm2d} throughout and may further amplify BN-statistics adaptation under covariate shift---a promising avenue for future hybrid evaluation.
 
 \medskip\noindent\textbf{3. Synergy of Uncertainty Gating, Diversity Maximization, and Prototype Alignment.}
 Our experiments demonstrate that combining evidential uncertainty gating $w(x)=\mathbb{I}(u<\tau_u)(1-u)^2$ with full-strength marginal diversity ($\lambda_{\text{div}}=1.0$) and confidence-weighted prototype alignment ($\lambda_{\text{proto}}=0.35$) yields the strongest overall calibration and accuracy across both cross-dataset clean screening (Messidor-2 QWK $0.4951$, ECE $0.2059$) and cataract stress-testing (APTOS Cataract QWK $0.8141$, Macro AUC $0.8805$, ECE $0.0625$, Misclassification AUROC $0.8204$), while strictly eliminating TENT's entropy collapse ($+0.0259$ to $+0.0357$ QWK on Messidor-2). Under dual shift (Messidor-2 Cataract\_Blur), UG-SFTTA achieves the highest error-detection AUROC ($0.6337$) while SHOT retains a slight edge in QWK ($0.3537$ vs.\ $0.3452$), suggesting that adaptive quantile tuning ($q$) under compound optical--domain shift is a worthwhile refinement.
