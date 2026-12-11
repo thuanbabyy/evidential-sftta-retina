@@ -8,7 +8,6 @@
 \usepackage{multirow}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{amsthm}
-\usepackage{mathrsfs}
 \usepackage[title]{appendix}
 \usepackage{xcolor}
 \usepackage{textcomp}
@@ -18,7 +17,6 @@
 \usepackage{algorithmicx}
 \usepackage{algpseudocode}
 \usepackage{listings}
-\usepackage{hyperref}
 
 \raggedbottom
 
@@ -79,14 +77,14 @@ Let $\mathcal{D}_S = \{(x_i^s, y_i^s)\}_{i=1}^{N_S}$ denote the labeled source-h
 \subsection{Hybrid Frequency--Spatial Optical Fundus Normalization}
 Retinal photographs exhibit wide circular black margins and spatially slow illumination gradients across devices. Given an RGB fundus image $I$, we first crop uninformative black borders using a grayscale intensity threshold ($\text{tol}=7$) and resize $I$ to $H \times W = 256 \times 256$. We then apply two complementary optical normalizations:
 
-\paragraph{2D rFFT Low-Frequency Illumination Normalization.}
+\noindent\textbf{2D rFFT Low-Frequency Illumination Normalization.}
 Under a multiplicative illumination--reflectance model $L(x,y) = I_{\text{illum}}(x,y)\cdot R(x,y)$, we convert $I$ to CIE-LAB color space and extract the luminance channel $L$ so that lesion chromaticity (red microaneurysms/hemorrhages vs.\ yellow exudates in channels $a,b$) remains undisturbed. Applying a logarithmic transform $\tilde{L}=\log(1+L)$ converts multiplicative illumination drift into an additive low-frequency component. We compute the 2D real Fast Fourier Transform $\mathcal{F}(\tilde{L})$ and apply a smooth Gaussian high-pass filter:
 \begin{equation}\label{eq:rfft}
     H(f_y, f_x) = 1 - 0.75 \exp\!\left(-\frac{f_y^2 + f_x^2}{2 D_0^2}\right), \quad H(0,0)=1,
 \end{equation}
 with normalized cutoff ratio $D_0 = 0.05$. After inverse transform $\hat{L} = \exp(\mathcal{F}^{-1}\{\mathcal{F}(\tilde{L})\odot H\})-1$, valid retinal pixels ($L>5$) are robustly rescaled between the 1st and 99th percentiles and mapped back to RGB to obtain $I_{\text{rFFT}}$.
 
-\paragraph{Ben Graham Local Contrast Blending.}
+\medskip\noindent\textbf{Ben Graham Local Contrast Blending.}
 In parallel, we compute Ben Graham local contrast enhancement \cite{graham2015kaggle}, $I_{\text{BG}} = 4 I - 4 G_{\sigma}(I) + 128$ ($\sigma = 10.0$), and form the hybrid normalized image via linear blending followed by a circular field-of-view mask $M_{\text{circ}}$ (radius ratio $0.96$):
 \begin{equation}\label{eq:hybrid}
     I_{\text{opt}} = M_{\text{circ}} \odot \big(\gamma I_{\text{rFFT}} + (1-\gamma) I_{\text{BG}}\big), \quad \gamma = 0.5.
@@ -341,7 +339,7 @@ Figure~\ref{fig:layercam} visualizes LayerCAM \cite{jiang2021layercam} attention
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=0.92\textwidth]{figures/fig3_layercam_retinal_lesions.pdf}
+    \includegraphics[width=0.80\textwidth,height=0.78\textheight,keepaspectratio]{figures/fig3_layercam_retinal_lesions.pdf}
     \caption{LayerCAM visual explanations across DR grades 0--4 on APTOS 2019 Fold~0. Columns show (left) cropped original fundus, (middle) hybrid 2D rFFT + Ben Graham normalized image, and (right) LayerCAM heatmap overlay annotated with predicted grade, confidence, and single-pass epistemic uncertainty $u=K/S$.}\label{fig:layercam}
 \end{figure}
 
@@ -350,19 +348,19 @@ Figure~\ref{fig:layercam} visualizes LayerCAM \cite{jiang2021layercam} attention
 
 Our empirical findings yield four actionable lessons for real-world Edge Medical AI deployment:
 
-\paragraph{1. Clinical Utility of Single-Pass Evidential Triage.}
+\noindent\textbf{1. Clinical Utility of Single-Pass Evidential Triage.}
 In decentralized primary-care clinics, an autonomous screening model does not need to resolve every ambiguous retina alone—it must reliably flag difficult cases for tertiary referral. Reducing AURC by $40.9\%$ over Softmax entropy while operating at $15.65$ ms on a single CPU thread demonstrates that Evidential Dirichlet Heads provide an ideal accuracy--uncertainty--latency Pareto point for portable screening cameras.
 
-\paragraph{2. LayerNorm vs.\ BatchNorm in Source-Free TTA.}
+\medskip\noindent\textbf{2. LayerNorm vs.\ BatchNorm in Source-Free TTA.}
 Our cross-dataset benchmark highlights a frequently overlooked architectural detail: modern lightweight hybrid backbones such as \texttt{EdgeNeXt-XX-Small} predominantly employ \texttt{LayerNorm}, rendering statistics-only \texttt{BN-Adapt} completely inert. Conversely, pure convolutional backbones such as \texttt{MobileNetV4-Conv-Small} ($5.08$ ms 1-thread CPU latency, $2.499$M params) utilize \texttt{BatchNorm2d} throughout and may further amplify BN-statistics adaptation under covariate shift—a promising avenue for future hybrid evaluation.
 
-\paragraph{3. Synergy of Uncertainty Gating, Diversity Maximization, and Prototype Alignment.}
+\medskip\noindent\textbf{3. Synergy of Uncertainty Gating, Diversity Maximization, and Prototype Alignment.}
 Our experiments demonstrate that combining evidential uncertainty gating $w(x)=\mathbb{I}(u<\tau_u)(1-u)^2$ with full-strength marginal diversity ($\lambda_{\text{div}}=1.0$) and confidence-weighted prototype alignment ($\lambda_{\text{proto}}=0.35$) yields the strongest overall calibration and accuracy across both cross-dataset clean screening (Messidor-2 QWK $0.4951$, ECE $0.2059$) and cataract stress-testing (APTOS Cataract QWK $0.8141$, Macro AUC $0.8805$, ECE $0.0625$, Misclassification AUROC $0.8204$), while strictly eliminating TENT's entropy collapse ($+0.0259$ to $+0.0357$ QWK on Messidor-2). Under dual shift (Messidor-2 Cataract\_Blur), UG-SFTTA achieves the highest error-detection AUROC ($0.6337$) while SHOT retains a slight edge in QWK ($0.3537$ vs.\ $0.3452$), suggesting that adaptive quantile tuning ($q$) under compound optical--domain shift is a worthwhile refinement.
 
-\paragraph{4. Blur-Induced Lesion Erasure and Image Quality Gatekeeping.}
+\medskip\noindent\textbf{4. Blur-Induced Lesion Erasure and Image Quality Gatekeeping.}
 Our discovery that severe cataract blur lowered epistemic uncertainty on Messidor-2 ($0.2001\rightarrow0.1814$) underscores a fundamental limitation of purely semantic uncertainty estimators: when optical degradation physically erases small DR lesions, the degraded image enters the in-distribution manifold of healthy Grade~0 eyes. Consequently, safe primary-care deployment should precede diagnostic grading with a lightweight, frequency-domain image-quality assessment (IQA) gate (e.g., Laplacian variance or high-frequency rFFT energy ratio) to reject ungradable cataract acquisitions before inference.
 
-\paragraph{Limitations.}
+\medskip\noindent\textbf{Limitations.}
 First, our source training utilized a single-center dataset (APTOS 2019); multi-center source training would further close the zero-shot gap on Messidor-2. Second, cataract degradation was evaluated via synthetic optical simulation; prospective clinical validation on real cataract-affected primary-care cohorts is warranted. Third, ONNX INT8 latency was benchmarked with dynamic quantization on x86 CPU; static INT8 calibration on ARM Cortex-A / Jetson / Edge NPU hardware will be explored in future work.
 
 %% =========================================================================
