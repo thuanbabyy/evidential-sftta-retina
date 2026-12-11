@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import gc
 import os
 import time
@@ -103,7 +104,8 @@ def _get_rss_mb() -> float:
 
 
 def _compute_params_and_gflops(model: nn.Module, img_size: int) -> Tuple[float, float]:
-    model_cpu = model.cpu().eval()
+    # Profile on a deepcopy so thop's temporary hooks/buffers never pollute ONNX export
+    model_cpu = copy.deepcopy(model).cpu().eval()
     dummy = torch.randn(1, 3, img_size, img_size)
     total_params = sum(p.numel() for p in model_cpu.parameters())
     try:
@@ -113,6 +115,7 @@ def _compute_params_and_gflops(model: nn.Module, img_size: int) -> Tuple[float, 
     except Exception as exc:
         print(f"[WARN] thop.profile failed ({exc}); setting GFLOPs=0.0")
         gflops = 0.0
+    del model_cpu
     return float(total_params) / 1e6, gflops
 
 

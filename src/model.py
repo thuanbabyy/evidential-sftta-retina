@@ -52,7 +52,12 @@ class EvidentialEdgeRetina(nn.Module):
             num_classes=0,
             drop_rate=drop_rate,
         )
-        in_features = self.backbone.num_features
+        # Reliably determine pooled feature dimension (handles timm models with conv_head like MobileNetV4)
+        with torch.no_grad():
+            was_training = self.backbone.training
+            self.backbone.eval()
+            in_features = int(self.backbone(torch.zeros(1, 3, 224, 224)).shape[-1])
+            self.backbone.train(was_training)
         self.dropout = nn.Dropout(p=drop_rate)
         self.head = nn.Linear(in_features, self.num_classes)
 
