@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from typing import List, Optional, Tuple
 
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
@@ -11,6 +12,10 @@ import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import Dataset
+
+# Prevent OpenCV thread contention inside PyTorch DataLoader workers on Linux/Kaggle
+cv2.setNumThreads(0)
+cv2.ocl.setUseOpenCL(False)
 
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -222,6 +227,7 @@ class RetinaDataset(Dataset):
         rfft_blend_alpha: float = 0.5,
         transform: Optional[A.Compose] = None,
         has_labels: bool = True,
+        cache_in_ram: bool = False,
     ) -> None:
         self.df = df.reset_index(drop=True)
         self.img_size = int(img_size)
@@ -246,17 +252,17 @@ class RetinaDataset(Dataset):
             else [-1] * len(self.df)
         )
 
-    def __len__(self) -> int:
-        return len(self.df)
+        self._ram_cache: Optional[List[np.ndarray]] = None
+        if cache_in_ram and len(self.image_paths) > 0:
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                self._ram_cache = list(ex.map(self._load_and_preprocess, self.image_paths))
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor, str]:
-        img_path = self.image_paths[idx]
+    def _load_and_preprocess(self, img_path: str) -> np.ndarray:
         img_bgr = cv2.imread(img_path, cv2.IMREAD_COLOR)
         if img_bgr is None:
             raise FileNotFoundError(f"Failed to read image at: {img_path}")
         img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
-        img_proc = preprocess_fundus_image(
+        return preprocess_fundus_image(
             img_rgb=img_rgb,
             img_size=self.img_size,
             preprocess_mode=self.preprocess_mode,
@@ -266,6 +272,15 @@ class RetinaDataset(Dataset):
             rfft_cutoff_ratio=self.rfft_cutoff_ratio,
             rfft_blend_alpha=self.rfft_blend_alpha,
         )
+
+    def __len__(self) -> int:
+        return len(self.df)
+
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor, str]:
+        if self._ram_cache is not None:
+            img_proc = self._ram_cache[idx]
+        else:
+            img_proc = self._load_and_preprocess(self.image_paths[idx])
 
         augmented = self.transform(image=img_proc)
         image_tensor = augmented["image"]

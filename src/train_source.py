@@ -286,6 +286,10 @@ def main() -> None:
     print(f"Output Dir   : {run_dir}")
     print("=" * 72)
 
+    cache_in_ram = bool(cfg["data"].get("cache_in_ram", False))
+    if cache_in_ram:
+        print("[Data] Pre-loading & optically normalizing dataset into RAM (~700 MB) for max GPU speed...", flush=True)
+
     train_dataset = RetinaDataset(
         df=train_df,
         img_size=img_size,
@@ -297,6 +301,7 @@ def main() -> None:
         rfft_blend_alpha=float(cfg["data"]["rfft_blend_alpha"]),
         transform=build_transforms(is_train=True),
         has_labels=True,
+        cache_in_ram=cache_in_ram,
     )
     val_dataset = RetinaDataset(
         df=val_df,
@@ -309,6 +314,7 @@ def main() -> None:
         rfft_blend_alpha=float(cfg["data"]["rfft_blend_alpha"]),
         transform=build_transforms(is_train=False),
         has_labels=True,
+        cache_in_ram=cache_in_ram,
     )
 
     train_loader = DataLoader(
@@ -433,7 +439,8 @@ def main() -> None:
             f"AUC={val_metrics['macro_auc']:.4f} | "
             f"BalAcc={val_metrics['bal_acc']:.4f} | "
             f"ECE={val_metrics['ece']:.4f} | "
-            f"u_auroc={val_metrics.get('miscls_auroc', 0.0):.4f} {marker}"
+            f"u_auroc={val_metrics.get('miscls_auroc', 0.0):.4f} {marker}",
+            flush=True,
         )
 
         if improved:
