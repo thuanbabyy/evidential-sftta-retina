@@ -34,3 +34,19 @@ python -m src.prepare_folds --config configs/default.yaml
 # 3. Train Fold 0 Source Model (saves best_fold0.pt, metrics_fold0.json, oof_fold0.npz)
 python -m src.train_source --config configs/default.yaml --fold 0
 ```
+
+## Phase 2: 5-Fold CV, Ablation Study & ONNX Edge Benchmark
+
+```bash
+# 1. Pull latest Phase 2 scripts
+git pull
+
+# 2. Run remaining folds (1..4) and Ablation Study on Fold 0 (skips completed Fold 0 automatically)
+python -m src.run_cv_and_ablation --config configs/default.yaml --mode all
+
+# 3. Aggregate 5-fold Mean ± Std, Pooled OOF, and Ablation tables
+python -m src.summarize_results --config configs/default.yaml
+
+# 4. Export ONNX (FP32 & INT8) and benchmark 1-thread CPU latency, Params, GFLOPs, RAM
+python -m src.benchmark_edge --config configs/default.yaml
+```

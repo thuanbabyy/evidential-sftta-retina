@@ -266,8 +266,12 @@ def main() -> None:
     if len(val_df) == 0:
         raise ValueError(f"Fold {args.fold} is empty in {folds_csv}.")
 
-    # Organize outputs by backbone + ablation so experiments never overwrite each other
-    run_tag = f"{backbone}_{ablation}"
+    # Organize outputs by backbone + ablation (+ preprocess if non-default) so runs never overwrite each other
+    default_preprocess = str(cfg["data"]["preprocess_mode"])
+    if ablation == "no_optical_norm" or preprocess_mode == default_preprocess:
+        run_tag = f"{backbone}_{ablation}"
+    else:
+        run_tag = f"{backbone}_{ablation}_{preprocess_mode}"
     run_dir = output_root / run_tag
     ckpt_dir = run_dir / "checkpoints"
     res_dir = run_dir / "results"
