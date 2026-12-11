@@ -13,6 +13,7 @@ on both Clean and Cataract/Blur/Low-Light corrupted target streams.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import math
 import os
@@ -141,20 +142,30 @@ class TargetRetinaDataset(Dataset):
         self.id_codes = self.df["id_code"].astype(str).tolist()
         self.labels = self.df["diagnosis"].astype(int).tolist()
 
-    def __len__(self) -> int:
-        return len(self.df)
+        # Pre-load & preprocess once into RAM so all 5 TTA methods reuse the exact same preprocessed images (5x faster)
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            self._ram_cache: List[np.ndarray] = list(
+                tqdm(
+                    ex.map(self._load_and_preprocess, self.image_paths),
+                    total=len(self.image_paths),
+                    desc=f"Pre-loading ({'Cataract' if self.corrupt else 'Clean'})",
+                    leave=False,
+                )
+            )
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor, str]:
-        img_bgr = cv2.imread(self.image_paths[idx], cv2.IMREAD_COLOR)
+    def _load_and_preprocess(self, img_path: str) -> np.ndarray:
+        img_bgr = cv2.imread(img_path, cv2.IMREAD_COLOR)
         if img_bgr is None:
-            raise FileNotFoundError(f"Failed to read target image: {self.image_paths[idx]}")
+            raise FileNotFoundError(f"Failed to read target image: {img_path}")
         img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
         if self.corrupt:
-            # Apply cataract/blur corruption BEFORE optical preprocessing (realistic camera degradation)
+            # Resize large images to <= 512 before blur for fast & resolution-consistent cataract simulation
+            h, w = img_rgb.shape[:2]
+            if max(h, w) > 512:
+                scale = 512.0 / float(max(h, w))
+                img_rgb = cv2.resize(img_rgb, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
             img_rgb = apply_cataract_corruption(img_rgb, severity=self.corrupt_severity)
-
-        img_proc = preprocess_fundus_image(
+        return preprocess_fundus_image(
             img_rgb=img_rgb,
             img_size=self.img_size,
             preprocess_mode=self.preprocess_mode,
@@ -164,6 +175,12 @@ class TargetRetinaDataset(Dataset):
             rfft_cutoff_ratio=self.rfft_cutoff_ratio,
             rfft_blend_alpha=self.rfft_blend_alpha,
         )
+
+    def __len__(self) -> int:
+        return len(self.df)
+
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor, str]:
+        img_proc = self._ram_cache[idx]
         tensor = self.norm_tf(image=img_proc)["image"]
         return tensor, torch.tensor(self.labels[idx], dtype=torch.long), self.id_codes[idx]
 
