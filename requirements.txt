@@ -1,0 +1,17 @@
+# Compatible with Kaggle GPU (T4/P100) pre-installed PyTorch/CUDA environments
+timm>=1.0.7
+albumentations>=1.4.0
+opencv-python-headless>=4.8.0
+scikit-learn>=1.3.0
+scipy>=1.11.0
+pandas>=2.0.0
+numpy>=1.24.0
+PyYAML>=6.0
+tqdm>=4.66.0
+matplotlib>=3.7.0
+seaborn>=0.13.0
+
+# Phase 2 Edge ONNX & Profiling (optional for Phase 1, ready for Phase 2)
+onnx>=1.15.0
+onnxruntime>=1.17.0
+thop>=0.1.1.post2209072238

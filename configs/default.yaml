@@ -1,0 +1,70 @@
+# Evidential-SFTTA-Retina: Default Configuration
+# Reproducible configuration for Phase 1 (Source Training on APTOS 2019) and downstream phases.
+
+experiment:
+  name: "evidential_sftta_retina"
+  seed: 42
+  output_dir: "outputs"
+
+data:
+  # Set to null/empty for automatic discovery inside /kaggle/input or ./data
+  source_dir: null
+  folds_csv: "outputs/folds.csv"
+  num_classes: 5
+  n_splits: 5
+  img_size: 256
+  num_workers: 2
+  pin_memory: true
+  # Optical fundus preprocessing: "ben_graham" | "rfft" | "hybrid" | "raw"
+  preprocess_mode: "hybrid"
+  crop_black_borders: true
+  crop_tolerance: 7
+  ben_graham_sigma: 10.0
+  # 2D rFFT low-frequency illumination normalization cutoff ratio (fraction of min(H, W))
+  rfft_cutoff_ratio: 0.05
+  rfft_blend_alpha: 0.5
+
+model:
+  # Lightweight backbones (< 2.5M target):
+  #   "edgenext_xx_small"       (~1.33M params, fast CPU, Conv+Attention)
+  #   "mobilenetv4_conv_small"  (~2.5M backbone / ~3.8M w/ head, pure Conv/BN)
+  #   "mobilenetv3_small_100"   (~1.5M backbone / ~2.5M w/ head)
+  backbone: "edgenext_xx_small"
+  pretrained: true
+  drop_rate: 0.2
+  # Evidence activation: "softplus" (recommended, no dead neurons) | "exp" | "relu"
+  evidence_activation: "softplus"
+  # Ablation mode:
+  #   "full"           : Evidential Dirichlet Head + Optical Norm + Ordinal Reg
+  #   "no_evidential"  : Standard Softmax CE head (for ablation comparison)
+  #   "no_ordinal"     : Evidential Dirichlet Head without ordinal expectation regularizer
+  #   "no_optical_norm": Raw resized images without Ben Graham / rFFT normalization
+  ablation: "full"
+
+loss:
+  # Class imbalance handling: "sqrt_inv" (recommended) | "inv" | "effective" | "none"
+  class_weight_mode: "sqrt_inv"
+  effective_beta: 0.999
+  # Evidential KL divergence annealing epochs
+  kl_annealing_epochs: 10
+  kl_max_weight: 0.2
+  # Ordinal expected-grade SmoothL1 regularizer (aligns DR 0-4 grading with QWK)
+  ordinal_weight: 0.15
+  # Standard CE label smoothing (used only when ablation == "no_evidential")
+  label_smoothing: 0.05
+
+train:
+  epochs: 30
+  batch_size: 32
+  eval_batch_size: 64
+  optimizer: "adamw"
+  lr: 5.0e-4
+  weight_decay: 1.0e-2
+  warmup_epochs: 3
+  min_lr: 1.0e-6
+  grad_clip_norm: 1.0
+  use_amp: true
+  # Early stopping patience on validation QWK (0 disables early stopping)
+  early_stopping_patience: 10
+  # Primary checkpoint selection metric: "qwk" | "macro_auc" | "bal_acc"
+  monitor_metric: "qwk"

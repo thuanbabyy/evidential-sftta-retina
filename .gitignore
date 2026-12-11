@@ -1,0 +1,30 @@
+# Python / PyTorch
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Experiment outputs & weights
+outputs/
+results/
+checkpoints/
+data/
+*.pt
+*.pth
+*.onnx
+*.npz
+*.npy
+*.png
+*.pdf
+*.log
+wandb/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
