@@ -66,7 +66,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tta-lr", type=float, default=1e-4, help="Learning rate for TTA Norm affine updates.")
     parser.add_argument("--quantile", type=float, default=0.70, help="Adaptive batch quantile tau_u for UG-SFTTA.")
     parser.add_argument("--swr-prob", type=float, default=0.01, help="Stochastic Weight Restoration probability p.")
-    parser.add_argument("--div-weight", type=float, default=0.10, help="Diversity regularizer weight for UG-SFTTA.")
+    parser.add_argument("--div-weight", type=float, default=1.0, help="Information-Maximization diversity weight for UG-SFTTA.")
+    parser.add_argument("--proto-weight", type=float, default=0.35, help="Uncertainty-weighted prototype alignment weight for UG-SFTTA.")
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
@@ -319,7 +320,8 @@ def run_tta_method(
     tta_lr: float = 1e-4,
     quantile: float = 0.70,
     swr_prob: float = 0.01,
-    div_weight: float = 0.10,
+    div_weight: float = 1.0,
+    proto_weight: float = 0.35,
 ) -> Tuple[Dict[str, float], Dict[str, np.ndarray]]:
     """
     Evaluate a Source-Free TTA method in strict online test-time mode (no labels used during adaptation).
@@ -393,8 +395,8 @@ def run_tta_method(
                 loss = ent_loss + div_loss + 0.3 * pl_loss
 
             elif method_key == "ug_sftta":
-                # Uncertainty-Gated Source-Free TTA:
-                # 1. Adaptive batch quantile threshold tau_u
+                # Upgraded Uncertainty-Gated Source-Free TTA (UG-SFTTA):
+                # 1. Adaptive batch quantile threshold tau_u & evidential confidence gate w(x)
                 tau_u = torch.quantile(u.detach(), q=float(quantile))
                 gate = (u.detach() < tau_u).float()
                 weights = gate * ((1.0 - u.detach().clamp(0.0, 1.0)) ** 2)
@@ -402,12 +404,24 @@ def run_tta_method(
                 gated_fractions.append(float(gate.mean().item()))
 
                 if weight_sum.item() > 1e-6:
-                    # 2. Uncertainty-weighted entropy minimization
+                    # 2. Uncertainty-gated conditional entropy minimization
                     ug_ent_loss = torch.sum(weights * ent) / (weight_sum + 1e-8)
-                    # 3. Weighted diversity regularizer to prevent majority-class collapse
-                    weighted_mean_p = torch.sum(weights.unsqueeze(-1) * probs, dim=0) / (weight_sum + 1e-8)
-                    div_reg = -_shannon_entropy(weighted_mean_p.unsqueeze(0)).squeeze(0)
-                    loss = ug_ent_loss + float(div_weight) * div_reg
+
+                    # 3. Full-strength Information Maximization diversity regularizer (prevents Grade-0 collapse)
+                    mean_p = torch.mean(probs, dim=0)
+                    div_reg = -_shannon_entropy(mean_p.unsqueeze(0)).squeeze(0)
+
+                    # 4. Uncertainty-weighted prototype (centroid) self-training on confident samples
+                    feats_norm = F.normalize(feats.float(), dim=-1)
+                    weighted_probs = weights.unsqueeze(-1) * probs.detach()
+                    centroids = torch.matmul(weighted_probs.t(), feats_norm)
+                    centroids = F.normalize(centroids, dim=-1)
+                    sim = torch.matmul(feats_norm, centroids.t())
+                    pseudo_labels = torch.argmax(sim, dim=-1).detach()
+                    ce_per_sample = F.cross_entropy(logits.float(), pseudo_labels, reduction="none")
+                    proto_loss = torch.sum(weights * ce_per_sample) / (weight_sum + 1e-8)
+
+                    loss = ug_ent_loss + float(div_weight) * div_reg + float(proto_weight) * proto_loss
                 else:
                     loss = None
 
@@ -579,6 +593,7 @@ def main() -> None:
                     quantile=args.quantile,
                     swr_prob=args.swr_prob,
                     div_weight=args.div_weight,
+                    proto_weight=args.proto_weight,
                 )
                 npz_name = f"{ds_name.lower()}_{cond_name.lower()}_{method_key}.npz"
                 npz_path = tta_dir / npz_name
