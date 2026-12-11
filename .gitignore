@@ -10,6 +10,7 @@ env/
 
 # Experiment outputs & weights
 outputs/
+evidential_sftta_results/
 results/
 checkpoints/
 data/
@@ -18,8 +19,6 @@ data/
 *.onnx
 *.npz
 *.npy
-*.png
-*.pdf
 *.log
 wandb/
 

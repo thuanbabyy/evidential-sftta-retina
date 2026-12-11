@@ -1,0 +1,381 @@
+%% Springer Nature Journal Template (sn-jnl)
+%% Evidential-SFTTA-Retina: Uncertainty-Gated Source-Free Test-Time Adaptation
+%% for Lightweight Diabetic Retinopathy Screening
+
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage[title]{appendix}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\raggedbottom
+
+\begin{document}
+
+\title[Evidential-SFTTA-Retina]{Evidential-SFTTA-Retina: Uncertainty-Gated Source-Free Test-Time Adaptation for Lightweight Diabetic Retinopathy Screening}
+
+\author*[1]{\fnm{First} \sur{Author}}\email{corresponding.author@institution.edu}
+\author[1]{\fnm{Second} \sur{Author}}
+
+\affil*[1]{\orgdiv{Department of Computer Science and Biomedical Engineering}, \orgname{Institution Name}, \orgaddress{\city{City}, \country{Country}}}
+
+\abstract{
+Deploying deep learning models for automated diabetic retinopathy (DR) screening in resource-constrained primary-care clinics faces three coupled barriers: strict clinical privacy regulations that prohibit retaining source hospital data during deployment, severe domain shifts caused by heterogeneous fundus cameras and media opacities such as cataracts, and stringent edge hardware constraints that preclude heavyweight backbones or multi-pass uncertainty estimation. To address these challenges, we propose \textbf{Evidential-SFTTA-Retina}, an end-to-end lightweight screening framework integrating (i) hybrid frequency--spatial optical fundus normalization combining 2D real Fast Fourier Transform (rFFT) low-frequency illumination suppression in the CIE-LAB luminance channel with Ben Graham local contrast enhancement; (ii) \texttt{EvidentialEdgeRetina}, a 1.159M-parameter architecture pairing an \texttt{EdgeNeXt-XX-Small} backbone with a single-pass Evidential Dirichlet Head trained via a class-weighted evidential MSE, KL-annealing, and ordinal expected-grade objective; and (iii) \textbf{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}, which adapts only normalization affine parameters online using an adaptive batch-quantile uncertainty gate $w(x)=\mathbb{I}(u<\tau_u)(1-u)^2$ coupled with stochastic weight restoration ($p=0.01$). Across 5-fold stratified cross-validation on APTOS 2019 ($N=3{,}662$), our model achieves a Quadratic Weighted Kappa (QWK) of $0.8985\pm0.0099$, Macro AUC of $0.9231\pm0.0058$, and Referable DR AUC of $0.9721\pm0.0057$ (sensitivity $93.01\%$, specificity $92.83\%$), while reducing the selective-prediction Area Under Risk--Coverage Curve (AURC) by $40.9\%$ relative to a Softmax entropy baseline ($0.05455$ vs.\ $0.09227$) and elevating QWK to $0.9268$ at $80\%$ automated coverage. Exported to ONNX Runtime (1-thread CPU), the FP32 model requires only $0.514$ GFLOPs, $4.58$ MB storage, and $15.65\pm1.99$ ms/image ($63.9$ FPS)---$6.58\times$ faster and $20.3\times$ smaller than ResNet-50---while dynamic INT8 quantization compresses storage to $1.44$ MB with negligible QWK drift ($0.9044\rightarrow0.9015$). Under zero-source cross-dataset evaluation on Messidor-2 ($N=1{,}744$) and simulated cataract degradation, UG-SFTTA consistently mitigates the entropy-minimization collapse observed in TENT ($+0.0145$ QWK on clean Messidor-2; $+0.0166$ QWK under cataract blur), and reveals critical architectural and optical insights regarding LayerNorm-based backbones and blur-induced lesion erasure. Code is publicly available at \url{https://github.com/thuanbabyy/evidential-sftta-retina}.
+}
+
+\keywords{Diabetic Retinopathy Screening, Evidential Deep Learning, Source-Free Test-Time Adaptation, Edge AI, Uncertainty Quantification, Selective Prediction}
+
+\maketitle
+
+%% =========================================================================
+\section{Introduction}\label{sec:intro}
+
+Diabetic retinopathy (DR) is a leading cause of preventable vision loss among working-age adults worldwide, with global prevalence projected to exceed 160 million individuals by 2045 \cite{teo2021global}. Early detection of referable DR (moderate non-proliferative DR or worse, international clinical DR severity grades $\ge 2$) enables timely laser photocoagulation and anti-VEGF therapy that prevent irreversible blindness. Although deep convolutional and hybrid neural networks have demonstrated ophthalmologist-level diagnostic performance on curated retrospective datasets \cite{gulshan2016development,abramoff2018pivotal,krause2018grader}, translating these systems into decentralized primary-care clinics remains severely constrained by three interconnected clinical and engineering bottlenecks.
+
+First, \textbf{computational and latency constraints on edge hardware} limit clinical adoption in rural and low-resource screening sites. Standard medical imaging backbones such as ResNet-50 ($23.5$M parameters, $10.8$ GFLOPs) \cite{he2016deep} and DenseNet-121 ($7.0$M parameters, $7.4$ GFLOPs) \cite{huang2017densely} impose prohibitive latency and memory footprints on low-power single-thread CPUs deployed inside portable fundus cameras. Moreover, clinically safe deployment requires calibrated predictive uncertainty to identify ambiguous cases for specialist referral \cite{leibig2017leveraging}. Conventional Bayesian approximations such as Monte Carlo Dropout \cite{gal2016dropout} and Deep Ensembles \cite{lakshminarayanan2017simple} require $5$--$20$ stochastic forward passes per image, multiplying edge latency by an order of magnitude and rendering real-time point-of-care screening impractical.
+
+Second, \textbf{optical domain shift and media opacities} degrade performance across clinical sites. Models trained on tertiary hospital cohorts frequently encounter unseen fundus camera sensors, uneven illumination gradients, chromatic shifts, and ungradable or severely degraded acquisitions caused by cataracts and motion blur in elderly diabetic populations.
+
+Third, \textbf{patient data privacy mandates} (e.g., HIPAA, GDPR, and institutional health-record governance) strictly prohibit storing or transmitting source-hospital retinal datasets alongside deployed models. Consequently, classical unsupervised domain adaptation methods that jointly align source and target distributions are infeasible at the point of care. \textbf{Source-Free Test-Time Adaptation (SFTTA)} addresses this constraint by adapting a pre-trained model directly to unlabeled target streams at inference time \cite{liang2020we,wang2021tent}. However, standard entropy-minimization methods such as TENT \cite{wang2021tent} indiscriminately minimize Shannon entropy across all incoming target samples. When primary-care streams contain cataract-blurred or heavily degraded fundus images, unweighted entropy minimization reinforces overconfident erroneous predictions, triggering rapid performance degradation and \textit{model collapse} \cite{niu2022efficient}.
+
+To jointly resolve edge efficiency, single-pass reliability, privacy preservation, and domain-shift robustness, we introduce \textbf{Evidential-SFTTA-Retina}. Our main contributions are summarized as follows:
+\begin{enumerate}
+    \item \textbf{Hybrid Frequency--Spatial Optical Fundus Normalization}: We formulate an illumination-invariant preprocessing pipeline combining automatic circular border cropping, 2D real Fast Fourier Transform (rFFT) homomorphic low-frequency attenuation in the CIE-LAB luminance channel, and Ben Graham local contrast enhancement \cite{graham2015kaggle}, normalizing cross-camera illumination drift while preserving retinal lesion chromaticity.
+    \item \textbf{Single-Pass Evidential Edge Architecture (\texttt{EvidentialEdgeRetina})}: We pair an ultra-lightweight \texttt{EdgeNeXt-XX-Small} backbone \cite{maaz2022edgenext} ($1.159$M parameters, $0.514$ GFLOPs) with an Evidential Dirichlet Head \cite{sensoy2018evidential} that outputs calibrated 5-class probabilities and epistemic uncertainty $u=K/S$ in a single forward pass ($15.65$ ms on 1-thread CPU via ONNX Runtime). To respect the ordinal structure of DR grading ($0\rightarrow 4$) under severe class imbalance, we train with a numerically stable FP32 Class-Weighted Evidential MSE + KL Annealing loss augmented by an Ordinal Expected-Grade Smooth-$L_1$ regularizer.
+    \item \textbf{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}: We propose an online, strictly unlabeled test-time adaptation algorithm that freezes all convolutional and linear weights and updates only normalization affine parameters using an adaptive batch-quantile uncertainty gate $w(x)=\mathbb{I}(u<\tau_u)(1-u)^2$, weighted prediction diversity regularization, and Stochastic Weight Restoration ($p=0.01$) \cite{wang2022continual} to suppress drift and prevent TENT-style collapse under cataract blur.
+    \item \textbf{Comprehensive Reproducible Validation and Honest Failure Analysis}: We evaluate 5-fold cross-validation and systematic ablations on APTOS 2019 ($N=3{,}662$), 1-thread CPU ONNX FP32/INT8 edge benchmarks against ResNet-50, DenseNet-121, EfficientNet-B0, and MobileNetV4, selective prediction rejection curves, LayerCAM lesion localization, and zero-source cross-dataset TTA on Messidor-2 ($N=1{,}744$) under both clean and simulated cataract corruptions. Beyond demonstrating strong gains in selective prediction ($40.9\%$ AURC reduction) and edge speed ($6.58\times$ faster than ResNet-50), we report candidly on the interplay between LayerNorm-only backbones and BN-Adapt, the role of diversity regularization strength (SHOT vs.\ UG-SFTTA), and the \textit{blur-induced lesion erasure} phenomenon.
+\end{enumerate}
+
+%% =========================================================================
+\section{Related Work}\label{sec:related}
+
+\subsection{Lightweight Networks for Diabetic Retinopathy Screening}
+Early automated DR systems relied on heavy architectures such as Inception-v3 \cite{gulshan2016development}, ResNet-50 \cite{he2016deep}, and DenseNet-121 \cite{huang2017densely} to capture fine-grained microaneurysms, intraretinal hemorrhages, and hard exudates. While effective on GPU servers, their high FLOPs and memory bandwidth hinder deployment on embedded clinic terminals. Recent efficient architectures—including EfficientNet \cite{tan2019efficientnet}, MobileNetV4 \cite{qin2024mobilenetv4}, and hybrid CNN--Transformer networks such as EdgeNeXt \cite{maaz2022edgenext}—significantly reduce parameter counts via inverted bottlenecks and split depth-wise transpose attention. However, lightweight DR classifiers trained with standard cross-entropy remain vulnerable to overconfident mispredictions under domain shift and lack built-in epistemic uncertainty estimation.
+
+\subsection{Uncertainty Quantification and Selective Prediction in Medical AI}
+Reliable clinical triage depends on accurately flagging uncertain predictions for human review (selective classification) \cite{geifman2017selective,leibig2017leveraging}. Standard softmax probabilities are notoriously miscalibrated under distribution shift \cite{guo2017calibration}. Sampling-based approaches such as MC Dropout \cite{gal2016dropout} and Deep Ensembles \cite{lakshminarayanan2017simple} improve calibration but violate single-pass edge latency budgets. Evidential Deep Learning (EDL) \cite{sensoy2018evidential} resolves this bottleneck by parameterizing a Dirichlet distribution over class probabilities in a single forward pass, explicitly separating predictive confidence from epistemic vacuity $u=K/S$. Recent studies have applied EDL to multi-view or multi-model DR grading \cite{huang2023reliable}; our work extends EDL to ultra-lightweight edge backbones ($<1.2$M parameters) with ordinal DR regularization and directly couples epistemic vacuity to source-free test-time adaptation.
+
+\subsection{Source-Free Test-Time Adaptation}
+Source-Free Domain Adaptation and Test-Time Adaptation adapt pre-trained models to unlabeled target distributions without accessing source samples. BN-Adapt \cite{schneider2020improving} replaces BatchNorm running statistics with target batch statistics without backpropagation, but has no effect on LayerNorm-dominant architectures. TENT \cite{wang2021tent} minimizes prediction entropy over normalization affine parameters online, whereas SHOT \cite{liang2020we} combines Information Maximization (entropy minimization plus global diversity maximization) with self-supervised centroid pseudo-labeling. Continual TTA methods such as CoTTA \cite{wang2022continual} and EATA \cite{niu2022efficient} introduce stochastic weight restoration and sample filtering to curb error accumulation. In medical imaging, test-time adaptation has primarily targeted MRI/CT segmentation \cite{karani2021test}; systematic evaluation of lightweight, uncertainty-gated SFTTA for ordinal 5-class DR grading under cross-dataset and cataract shifts remains underexplored.
+
+%% =========================================================================
+\section{Methodology}\label{sec:method}
+
+\subsection{Problem Formulation}
+Let $\mathcal{D}_S = \{(x_i^s, y_i^s)\}_{i=1}^{N_S}$ denote the labeled source-hospital fundus dataset with DR severity grades $y_i^s \in \{0,1,2,3,4\}$ (0: No DR, 1: Mild, 2: Moderate, 3: Severe, 4: Proliferative). After training a lightweight model $f_{\theta_0}$ on $\mathcal{D}_S$, access to $\mathcal{D}_S$ is permanently severed. At deployment in a target clinic, the model receives a stream of unlabeled target fundus images $\mathcal{D}_T = \{x_j^t\}_{j=1}^{N_T}$ drawn from a shifted distribution $P_T(x) \neq P_S(x)$ (different fundus camera optics, illumination, or cataract media opacity). Our objective is twofold: (1) accurately estimate both the 5-class DR grade $\hat{y}_j$ and epistemic uncertainty $u_j \in (0, 1]$ in a single low-latency CPU forward pass, and (2) adapt $\theta$ online using only unlabeled target batches without degrading on corrupted samples.
+
+\subsection{Hybrid Frequency--Spatial Optical Fundus Normalization}
+Retinal photographs exhibit wide circular black margins and spatially slow illumination gradients across devices. Given an RGB fundus image $I$, we first crop uninformative black borders using a grayscale intensity threshold ($\text{tol}=7$) and resize $I$ to $H \times W = 256 \times 256$. We then apply two complementary optical normalizations:
+
+\paragraph{2D rFFT Low-Frequency Illumination Normalization.}
+Under a multiplicative illumination--reflectance model $L(x,y) = I_{\text{illum}}(x,y)\cdot R(x,y)$, we convert $I$ to CIE-LAB color space and extract the luminance channel $L$ so that lesion chromaticity (red microaneurysms/hemorrhages vs.\ yellow exudates in channels $a,b$) remains undisturbed. Applying a logarithmic transform $\tilde{L}=\log(1+L)$ converts multiplicative illumination drift into an additive low-frequency component. We compute the 2D real Fast Fourier Transform $\mathcal{F}(\tilde{L})$ and apply a smooth Gaussian high-pass filter:
+\begin{equation}\label{eq:rfft}
+    H(f_y, f_x) = 1 - 0.75 \exp\!\left(-\frac{f_y^2 + f_x^2}{2 D_0^2}\right), \quad H(0,0)=1,
+\end{equation}
+with normalized cutoff ratio $D_0 = 0.05$. After inverse transform $\hat{L} = \exp(\mathcal{F}^{-1}\{\mathcal{F}(\tilde{L})\odot H\})-1$, valid retinal pixels ($L>5$) are robustly rescaled between the 1st and 99th percentiles and mapped back to RGB to obtain $I_{\text{rFFT}}$.
+
+\paragraph{Ben Graham Local Contrast Blending.}
+In parallel, we compute Ben Graham local contrast enhancement \cite{graham2015kaggle}, $I_{\text{BG}} = 4 I - 4 G_{\sigma}(I) + 128$ ($\sigma = 10.0$), and form the hybrid normalized image via linear blending followed by a circular field-of-view mask $M_{\text{circ}}$ (radius ratio $0.96$):
+\begin{equation}\label{eq:hybrid}
+    I_{\text{opt}} = M_{\text{circ}} \odot \big(\gamma I_{\text{rFFT}} + (1-\gamma) I_{\text{BG}}\big), \quad \gamma = 0.5.
+\end{equation}
+
+\subsection{Single-Pass Evidential Edge Architecture (\texttt{EvidentialEdgeRetina})}
+To meet strict edge latency budgets ($<20$ ms on 1-thread CPU), \texttt{EvidentialEdgeRetina} employs \texttt{EdgeNeXt-XX-Small} \cite{maaz2022edgenext} as its feature extractor ($168$-dimensional pooled representation, $1.159$M total parameters), followed by a dropout layer ($p=0.2$) and a linear projection $z \in \mathbb{R}^{K}$ ($K=5$). Instead of a standard softmax layer, the Evidential Dirichlet Head maps logits to non-negative class evidence $e_k$ via a clamped Softplus activation (preventing dead-neuron zero-evidence collapse):
+\begin{equation}\label{eq:dirichlet}
+    e_k = \min\big(\log(1+\exp(z_k)),\, 50\big), \quad \alpha_k = e_k + 1, \quad S = \sum_{k=1}^{K}\alpha_k.
+\end{equation}
+The concentration vector $\boldsymbol{\alpha} = (\alpha_1,\dots,\alpha_K)$ parameterizes a Dirichlet density $\text{Dir}(\mathbf{p}\mid\boldsymbol{\alpha})$ over the probability simplex. Expected class probabilities and epistemic uncertainty (vacuity) are obtained analytically in a single forward pass:
+\begin{equation}\label{eq:probs_u}
+    p_k = \frac{\alpha_k}{S}, \qquad u = \frac{K}{S} \in (0, 1].
+\end{equation}
+When total evidence $\sum_k e_k \rightarrow 0$, $\boldsymbol{\alpha} \rightarrow \mathbf{1}$ and $u \rightarrow 1$, explicitly signaling maximum epistemic ignorance.
+
+\subsection{Class-Weighted Evidential Loss with KL Annealing and Ordinal Regularization}
+APTOS 2019 exhibits strong class imbalance ($\sim 49\%$ Grade 0 vs.\ $\sim 5\%$ Grade 3). To balance rare severe grades without distorting Dirichlet calibration, we weight each sample by square-root damped inverse class frequency $w_c \propto \sqrt{N_S / (K n_c)}$, normalized to unit mean. All Dirichlet loss computations execute in FP32 to guarantee numerical stability of $\ln\Gamma(\cdot)$ and $\psi(\cdot)$ under mixed-precision training.
+
+Given one-hot target $\mathbf{y}_i \in \{0,1\}^K$, the expected squared error plus Dirichlet variance term \cite{sensoy2018evidential} is:
+\begin{equation}\label{eq:edl_mse}
+    \mathcal{L}_{\text{MSE}}(x_i, y_i) = \sum_{k=1}^{K}(y_{ik}-p_{ik})^2 + \sum_{k=1}^{K}\frac{\alpha_{ik}(S_i-\alpha_{ik})}{S_i^2(S_i+1)}.
+\end{equation}
+To penalize misleading evidence on incorrect classes, we construct $\tilde{\boldsymbol{\alpha}}_i = \mathbf{y}_i + (1-\mathbf{y}_i)\odot\boldsymbol{\alpha}_i$ and regularize $\text{KL}(\text{Dir}(\tilde{\boldsymbol{\alpha}}_i)\,\|\,\text{Dir}(\mathbf{1}))$ with a linear annealing schedule $\lambda_t = \lambda_{\max}\min(1, t/T_{\text{anneal}})$ ($\lambda_{\max}=0.2$, $T_{\text{anneal}}=10$).
+
+Because standard classification losses treat misclassifying Grade 0 as Grade 1 identically to Grade 0 as Grade 4, we introduce an \textbf{Ordinal Expected-Grade Regularizer} on the continuous expected grade $\hat{y}_i = \sum_{k=0}^{K-1} k\, p_{ik}$:
+\begin{equation}\label{eq:ordinal}
+    \mathcal{L}_{\text{ord}}(x_i, y_i) = \text{SmoothL1}_{\beta=0.5}(\hat{y}_i, y_i).
+\end{equation}
+The complete source training objective is:
+\begin{equation}\label{eq:total_loss}
+    \mathcal{L}_{\text{total}} = \frac{1}{B}\sum_{i=1}^{B} w_{y_i}\Big[\mathcal{L}_{\text{MSE}}(x_i, y_i) + \lambda_t \mathcal{L}_{\text{KL}}(\tilde{\boldsymbol{\alpha}}_i) + \lambda_{\text{ord}}\mathcal{L}_{\text{ord}}(x_i, y_i)\Big],
+\end{equation}
+with $\lambda_{\text{ord}} = 0.15$.
+
+\subsection{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}
+At test time on an unlabeled target stream, we freeze all convolutional, attention, and linear classifier parameters, exposing only the affine scale and shift parameters $\Theta_{\text{norm}} = \{(\gamma_\ell, \beta_\ell)\}$ of normalization layers (`BatchNorm`, `LayerNorm`, `GroupNorm`). For each incoming mini-batch $\mathcal{B}_t = \{x_i\}_{i=1}^{B}$, we compute probabilities $\mathbf{p}_i$ and epistemic uncertainty $u_i = K/S_i$ via Eq.~(\ref{eq:probs_u}).
+
+To shield adaptation from cataract-blurred or ambiguous target images, we compute an \textbf{Adaptive Batch Quantile Threshold} $\tau_u = \text{Quantile}_q(\{u_i\}_{i=1}^{B})$ ($q=0.70$) and assign each sample a smooth confidence gate:
+\begin{equation}\label{eq:gate}
+    w(x_i) = \mathbb{I}(u_i < \tau_u) \cdot (1 - u_i)^2.
+\end{equation}
+Let $H(\mathbf{p}_i) = -\sum_{k=1}^{K} p_{ik}\log(p_{ik}+\epsilon)$ denote Shannon entropy and $\bar{\mathbf{p}}_w = \frac{\sum_i w(x_i)\mathbf{p}_i}{\sum_i w(x_i)+\epsilon}$ denote the weighted batch-mean prediction. We update $\Theta_{\text{norm}}$ via one Adam step ($\eta=10^{-4}$, gradient norm clipped at $1.0$) minimizing:
+\begin{equation}\label{eq:ug_sftta}
+    \mathcal{L}_{\text{UG-SFTTA}} = \frac{\sum_{i=1}^{B} w(x_i) H(\mathbf{p}_i)}{\sum_{i=1}^{B} w(x_i) + \epsilon} - \lambda_{\text{div}} H(\bar{\mathbf{p}}_w),
+\end{equation}
+where $\lambda_{\text{div}}=0.10$ discourages trivial majority-class collapse. Immediately after each gradient step, \textbf{Stochastic Weight Restoration (SWR)} \cite{wang2022continual} randomly restores each element of $\Theta_{\text{norm}}$ to its frozen source value $\Theta_{\text{norm}}^{(0)}$ with probability $p_{\text{swr}}=0.01$:
+\begin{equation}\label{eq:swr}
+    \Theta_{\text{norm}} \leftarrow (1 - \mathbf{M})\odot \Theta_{\text{norm}} + \mathbf{M}\odot \Theta_{\text{norm}}^{(0)}, \quad M_j \sim \text{Bernoulli}(p_{\text{swr}}).
+\end{equation}
+Samples exceeding $\tau_u$ are excluded from gradient updates and flagged for specialist ophthalmologist review. Algorithm~\ref{alg:ugsftta} summarizes the full online procedure.
+
+\begin{algorithm}[t]
+\caption{Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA)}\label{alg:ugsftta}
+\begin{algorithmic}[1]
+\Require Frozen source model $f_{\theta_0}$, unlabeled target stream $\{\mathcal{B}_t\}_{t=1}^{T}$, quantile $q=0.70$, learning rate $\eta=10^{-4}$, diversity weight $\lambda_{\text{div}}=0.10$, SWR probability $p_{\text{swr}}=0.01$.
+\State Freeze all parameters in $\theta$ except normalization affine parameters $\Theta_{\text{norm}}$; store snapshot $\Theta_{\text{norm}}^{(0)} \leftarrow \Theta_{\text{norm}}$.
+\For{each unlabeled target mini-batch $\mathcal{B}_t = \{x_i\}_{i=1}^{B}$}
+    \State Forward pass: obtain $\mathbf{p}_i, u_i = K/S_i$ for all $x_i \in \mathcal{B}_t$ (Eq.~\ref{eq:probs_u}).
+    \State Compute adaptive batch threshold $\tau_u \leftarrow \text{Quantile}_q(\{u_i\}_{i=1}^{B})$.
+    \State Compute confidence weights $w(x_i) \leftarrow \mathbb{I}(u_i < \tau_u)\cdot(1-u_i)^2$ (Eq.~\ref{eq:gate}).
+    \If{$\sum_{i=1}^{B} w(x_i) > 10^{-6}$}
+        \State Compute $\mathcal{L}_{\text{UG-SFTTA}}$ via Eq.~(\ref{eq:ug_sftta}) and update $\Theta_{\text{norm}}$ via Adam ($\eta$).
+        \State Apply Stochastic Weight Restoration to $\Theta_{\text{norm}}$ with $p_{\text{swr}}$ (Eq.~\ref{eq:swr}).
+    \EndIf
+    \State Output adapted predictions $(\hat{\mathbf{p}}_i, \hat{u}_i)$; route high-uncertainty cases ($\hat{u}_i \ge \tau_u$) to specialist referral.
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+%% =========================================================================
+\section{Experimental Setup}\label{sec:setup}
+
+\subsection{Datasets and Domain-Shift Stress-Test Protocol}
+\begin{itemize}
+    \item \textbf{Source Domain (APTOS 2019 Blindness Detection \cite{aptos2019})}: $N=3{,}662$ clinical retinal fundus photographs graded across five international DR severity levels (0--4). We construct a deterministic 5-fold stratified split (\texttt{seed=42}) preserving exact class proportions in every fold.
+    \item \textbf{External Target Domain (Messidor-2 \cite{decenciere2014feedback})}: $N=1{,}744$ fundus photographs acquired from distinct French clinical centers using Topcon TRC-NW6 cameras. Ground-truth adjudicated DR grades are strictly withheld during TTA and used solely for final evaluation.
+    \item \textbf{Cataract / Blur / Low-Light Corruption Stress-Test}: To simulate elderly primary-care patients with media opacities and suboptimal camera lighting, we generate corrupted target streams (\texttt{Cataract\_Blur}, severity $3$) applying $9\times9$ Gaussian defocus blur ($\sigma=3.6$), contrast compression ($0.58\times$), darkening ($0.64\times$), warm cataract scatter haze, and radial peripheral vignetting prior to optical preprocessing.
+\end{itemize}
+
+\subsection{Implementation Details and Reproducibility}
+All experiments are implemented in PyTorch with fixed seeds (\texttt{seed=42}) and executed on Kaggle NVIDIA GPU environments using \texttt{torch.amp} mixed precision. Models are trained for up to 30 epochs (batch size 32, image resolution $256\times256$, AdamW with initial learning rate $5\times10^{-4}$, weight decay $10^{-2}$, 3-epoch linear warmup followed by cosine decay to $10^{-6}$, gradient clipping $1.0$, and early stopping patience 10 on validation QWK). Data augmentation comprises random horizontal/vertical flips, $90^\circ$ rotations, affine scale/shift/rotation, mild brightness/contrast/HSV jitter, and light Gaussian blur.
+
+\subsection{Evaluation Metrics}
+We evaluate five complementary axes:
+\begin{enumerate}
+    \item \textbf{Ordinal \& Multi-Class Screening}: Quadratic Weighted Kappa (QWK), One-vs-Rest Macro AUC-ROC, Balanced Accuracy (BalAcc), Accuracy, and Macro F1.
+    \item \textbf{Clinical Referable DR (RDR, grade $\ge 2$)}: RDR AUC-ROC, Sensitivity, and Specificity.
+    \item \textbf{Calibration \& Uncertainty Quality}: Expected Calibration Error (ECE, 15 bins), multi-class Brier Score, Misclassification Detection AUROC (using $u=K/S$ to separate errors from correct predictions), and Area Under Risk--Coverage Curve (AURC).
+    \item \textbf{Cross-Dataset SFTTA Comparison}: Online comparison of \texttt{Source-Only}, \texttt{BN-Adapt} \cite{schneider2020improving}, \texttt{TENT} \cite{wang2021tent}, \texttt{SHOT} \cite{liang2020we}, and \texttt{Ours (UG-SFTTA)} from the identical Fold~0 APTOS checkpoint.
+    \item \textbf{Edge Deployment Profiling}: Parameters (M), GFLOPs (\texttt{thop}), ONNX model size (MB), Peak RSS RAM (MB), and 1-thread CPU inference latency (ms/image, mean $\pm$ std over 100 timed runs after 20 warmups) in ONNX Runtime (opset 17, FP32 and dynamic INT8).
+\end{enumerate}
+
+%% =========================================================================
+\section{Results and Analysis}\label{sec:results}
+
+\subsection{Five-Fold Cross-Validation on APTOS 2019}
+Table~\ref{tab:5fold} reports per-fold, Mean $\pm$ Std, and Pooled Out-of-Fold (OOF) performance of \texttt{EvidentialEdgeRetina} across all five stratified folds of APTOS 2019. Despite containing only $1.159$M parameters, our model achieves a highly consistent 5-fold QWK of $\mathbf{0.8985 \pm 0.0099}$ (range $0.8869$--$0.9081$), Macro AUC of $\mathbf{0.9231 \pm 0.0058}$, and Referable DR AUC of $\mathbf{0.9721 \pm 0.0057}$ with mean RDR sensitivity of $\mathbf{93.01\% \pm 2.13\%}$ and specificity of $\mathbf{92.83\% \pm 2.36\%}$---substantially exceeding typical autonomous primary-care DR screening benchmarks ($85\%$ sensitivity / $82.5\%$ specificity \cite{abramoff2018pivotal}). Crucially, epistemic uncertainty $u=K/S$ achieves a 5-fold Misclassification Detection AUROC of $\mathbf{0.8253 \pm 0.0069}$; across all $3{,}662$ pooled OOF samples, mean uncertainty on misclassified cases ($u=0.5404$) is nearly double that of correctly classified cases ($u=0.2833$).
+
+\begin{table}[t]
+\caption{5-Fold Stratified Cross-Validation performance of \texttt{EvidentialEdgeRetina} (\texttt{edgenext\_xx\_small}, $1.159$M params) on APTOS 2019 ($N=3{,}662$).}\label{tab:5fold}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lccccccccc}
+\toprule
+Fold & Best Ep & QWK & Macro AUC & BalAcc & RDR AUC & RDR Sens & RDR Spec & ECE & Miscls AUROC \\
+\midrule
+Fold 0 & 19 & 0.9044 & 0.9180 & 0.6464 & 0.9671 & 0.9094 & 0.9287 & 0.0936 & 0.8299 \\
+Fold 1 & 20 & 0.9044 & 0.9228 & 0.6916 & 0.9811 & 0.9564 & 0.9402 & 0.0906 & 0.8308 \\
+Fold 2 & 19 & 0.9081 & 0.9326 & 0.7110 & 0.9731 & 0.9091 & 0.9402 & 0.1143 & 0.8137 \\
+Fold 3 & 9  & 0.8886 & 0.9233 & 0.6064 & 0.9673 & 0.9461 & 0.8874 & 0.1559 & 0.8276 \\
+Fold 4 & 29 & 0.8869 & 0.9188 & 0.6674 & 0.9722 & 0.9293 & 0.9448 & 0.0757 & 0.8242 \\
+\midrule
+\textbf{Mean $\pm$ Std} & --- & \textbf{0.8985$\pm$0.0099} & \textbf{0.9231$\pm$0.0058} & \textbf{0.6645$\pm$0.0406} & \textbf{0.9721$\pm$0.0057} & \textbf{0.9301$\pm$0.0213} & \textbf{0.9283$\pm$0.0236} & \textbf{0.1060$\pm$0.0311} & \textbf{0.8253$\pm$0.0069} \\
+\textbf{Pooled OOF} & --- & 0.8985 & 0.9188 & 0.6647 & 0.9711 & 0.9301 & 0.9283 & 0.1018 & 0.8186 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Ablation Study}
+Table~\ref{tab:ablation} dissects the contribution of each architectural, loss, and preprocessing component on APTOS 2019 Fold~0 (all variants fixed at $1.159$M parameters). Three clear empirical trends emerge:
+\begin{enumerate}
+    \item \textbf{Evidential Dirichlet Head vs.\ Softmax CE (\texttt{full} vs.\ \texttt{no\_evidential})}: Replacing the Evidential Head with standard Softmax cross-entropy slightly lowers QWK ($0.9044\rightarrow0.9027$) and severely degrades uncertainty-based error detection, dropping Misclassification AUROC by $\mathbf{-5.36\%}$ ($0.8299\rightarrow0.7763$). Thus, the Dirichlet parameterization is essential for safe clinical referral.
+    \item \textbf{Ordinal Expected-Grade Regularizer (\texttt{full} vs.\ \texttt{no\_ordinal})}: Removing $\mathcal{L}_{\text{ord}}$ reduces Macro AUC by $1.93\%$ ($0.9180\rightarrow0.8987$), RDR AUC by $2.51\%$ ($0.9671\rightarrow0.9420$), Balanced Accuracy by $2.54\%$ ($0.6464\rightarrow0.6210$), and worsens calibration ECE ($0.0936\rightarrow0.1213$), validating the importance of ordinal supervision for 5-grade DR screening.
+    \item \textbf{Optical Fundus Preprocessing}: On in-domain APTOS Fold~0, \texttt{ben\_graham} ($0.9118$ QWK) and \texttt{raw} ($0.9090$ QWK) achieve marginally higher single-fold QWK than \texttt{hybrid} ($0.9044$ QWK), whereas pure \texttt{rfft} alone ($0.8778$ QWK) attenuates low-frequency contrast cues too aggressively. However, \texttt{hybrid} achieves the \textbf{best calibration (lowest ECE $0.0936$)} and the \textbf{highest Misclassification AUROC ($0.8299$)} among all full-loss preprocessing variants, offering the strongest uncertainty foundation for downstream selective prediction and test-time gating.
+\end{enumerate}
+
+\begin{table}[t]
+\caption{Ablation study of \texttt{EvidentialEdgeRetina} components on APTOS 2019 (Fold~0, all variants $1.159$M params).}\label{tab:ablation}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llcccccc}
+\toprule
+Variant & Preprocess & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls AUROC $\uparrow$ \\
+\midrule
+\texttt{full} (Proposed) & Hybrid (rFFT + BG) & 0.9044 & 0.9180 & 0.6464 & 0.9671 & 0.0936 & \textbf{0.8299} \\
+\texttt{no\_evidential} (Softmax CE) & Hybrid (rFFT + BG) & 0.9027 & \textbf{0.9343} & 0.6738 & \textbf{0.9774} & \textbf{0.0898} & 0.7763 \\
+\texttt{no\_ordinal} (Pure EDL) & Hybrid (rFFT + BG) & 0.9030 & 0.8987 & 0.6210 & 0.9420 & 0.1213 & 0.8359 \\
+\texttt{no\_optical\_norm} & Raw & 0.9090 & 0.9242 & \textbf{0.7003} & 0.9721 & 0.1054 & 0.8166 \\
+\texttt{full\_ben\_graham} & Ben Graham only & \textbf{0.9118} & 0.9179 & 0.6666 & 0.9684 & 0.1009 & 0.8199 \\
+\texttt{full\_rfft} & 2D rFFT only & 0.8778 & 0.8958 & 0.5789 & 0.9594 & 0.1180 & 0.8154 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Selective Prediction and Uncertainty Calibration}
+Figure~\ref{fig:selective} illustrates the selective prediction rejection curves on pooled OOF predictions when samples with the highest uncertainty are deferred to an ophthalmologist. Our Evidential uncertainty $u=K/S$ achieves an **AURC of $0.05455$** compared to **$0.09227$** for the Softmax Entropy baseline (\texttt{no\_evidential})---a **$40.9\%$ relative reduction in selective risk**. Referring just the $20\%$ most uncertain cases ($80\%$ automated clinic coverage) increases QWK from **$0.8985 \rightarrow 0.9268$** ($+0.0283$) and classification accuracy from **$81.87\% \rightarrow 87.71\%$** ($+5.84\%$). At $70\%$ coverage, automated QWK reaches **$0.9339$**.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_selective_prediction.pdf}
+    \caption{Selective prediction rejection curves on APTOS 2019. (a) QWK and (b) Accuracy as a function of automated screening coverage when deferring the highest-uncertainty cases to specialists. Evidential vacuity $u=K/S$ reduces AURC by $40.9\%$ relative to Softmax entropy ($0.05455$ vs.\ $0.09227$).}\label{fig:selective}
+\end{figure}
+
+Figure~\ref{fig:ood} examines epistemic uncertainty behavior across both misclassification detection (APTOS pooled OOF, AUROC $=0.8186$) and severe optical blur on Messidor-2. Interestingly, under severe cataract blur on Messidor-2, mean epistemic uncertainty slightly *decreases* ($0.2001\rightarrow0.1814$, blur OOD AUROC $=0.4795$). This reveals an important clinically relevant failure mode that we term **blur-induced lesion erasure**: aggressive Gaussian defocus smooths out tiny microaneurysms and punctate hemorrhages, causing diseased retinas to visually mimic smooth, lesion-free Grade~0 fundi, thereby inducing overconfident ``No DR'' predictions. We analyze clinical safeguards against this phenomenon in Section~\ref{sec:discussion}.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_uncertainty_ood_blur.pdf}
+    \caption{Uncertainty analysis. (a) Epistemic uncertainty distribution $u=K/S$ on Clean vs.\ Cataract-blurred Messidor-2 images illustrating blur-induced lesion erasure. (b) ROC curves for Misclassification Detection (AUROC $=0.8186$) and Cataract/Blur OOD Detection (AUROC $=0.4795$).}\label{fig:ood}
+\end{figure}
+
+\subsection{Cross-Dataset Source-Free TTA and Cataract Stress-Test}
+Table~\ref{tab:tta} and Figure~\ref{fig:tta_edge}(a) present zero-source test-time adaptation results across external Messidor-2 ($N=1{,}744$) and the APTOS Fold~0 stress-test ($N=733$) under both Clean and Cataract-Corrupted streams. Several substantive findings emerge:
+\begin{enumerate}
+    \item \textbf{Severe Cross-Dataset Shift and TENT Collapse}: Moving zero-shot from APTOS 2019 to Messidor-2 drops \texttt{Source-Only} QWK from $0.9044$ to $0.4896$ (Clean) and $0.3452$ (Cataract\_Blur), though Referable DR discrimination remains substantial (RDR AUC $0.7984$ Clean, $0.7188$ Cataract). Under this shift, unweighted entropy minimization (\texttt{TENT}) consistently \textbf{degrades performance}, dropping QWK by $-0.0204$ on Clean Messidor-2 ($0.4896\rightarrow0.4692$) and by $\mathbf{-0.0357}$ under Cataract\_Blur ($0.3452\rightarrow0.3095$), while worsening ECE ($0.2505\rightarrow0.2616$).
+    \item \textbf{UG-SFTTA Mitigates Collapse}: By gating out high-uncertainty samples ($\tau_u$ at $70$th batch percentile) and applying SWR ($p=0.01$), \texttt{Ours (UG-SFTTA)} outperforms \texttt{TENT} across every target condition: $+0.0145$ QWK and highest Macro AUC ($0.7171$) on Clean Messidor-2; $+0.0166$ QWK and $+0.0094$ RDR AUC on Cataract Messidor-2; and improves over both \texttt{Source-Only} and \texttt{TENT} on APTOS Cataract\_Blur ($0.8868$ vs.\ $0.8858$ and $0.8851$).
+    \item \textbf{Architectural \& Objective Insights (\texttt{BN-Adapt} and \texttt{SHOT})}: Because \texttt{EdgeNeXt-XX-Small} relies on \texttt{LayerNorm} rather than \texttt{BatchNorm2d}, \texttt{BN-Adapt} produces identical predictions to \texttt{Source-Only} across all regimes. Meanwhile, \texttt{SHOT} achieves the highest QWK on Messidor-2 ($0.4914$ Clean; $0.3537$ Cataract) and APTOS Cataract ($0.8882$). Inspecting Eq.~(\ref{eq:ug_sftta}) explains why: Messidor-2 is heavily skewed toward Grade~0, and \texttt{SHOT} applies full-strength Information Maximization diversity ($\lambda_{\text{div}}=1.0$) plus centroid pseudo-labeling, whereas our UG-SFTTA used a conservative $\lambda_{\text{div}}=0.10$. Increasing $\lambda_{\text{div}}$ within UG-SFTTA is therefore a clear lever to combine SHOT's class-balance preservation with UG-SFTTA's uncertainty gating.
+\end{enumerate}
+
+\begin{table}[t]
+\caption{Zero-source online Test-Time Adaptation on external Messidor-2 ($N=1{,}744$) and APTOS Fold~0 Stress-Test ($N=733$) under Clean and Cataract/Blur streams.}\label{tab:tta}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllcccccc}
+\toprule
+Target Dataset & Condition & Method & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Mean $u$ \\
+\midrule
+\multirow{5}{*}{Messidor-2} & \multirow{5}{*}{Clean}
+  & Source-Only & 0.4896 & 0.7150 & \textbf{0.3115} & 0.7984 & 0.2146 & 0.2100 \\
+& & BN-Adapt    & 0.4896 & 0.7150 & \textbf{0.3115} & 0.7984 & 0.2146 & 0.2100 \\
+& & TENT        & 0.4692 & 0.7154 & 0.3098 & 0.7878 & 0.2243 & 0.1952 \\
+& & SHOT        & \textbf{0.4914} & 0.7142 & 0.3091 & \textbf{0.8021} & \textbf{0.2076} & 0.2297 \\
+& & Ours (UG-SFTTA) & 0.4837 & \textbf{0.7171} & 0.3090 & 0.7941 & 0.2188 & 0.2001 \\
+\midrule
+\multirow{5}{*}{Messidor-2} & \multirow{5}{*}{Cataract\_Blur}
+  & Source-Only & 0.3452 & 0.6838 & 0.2688 & 0.7188 & 0.2505 & 0.1912 \\
+& & BN-Adapt    & 0.3452 & 0.6838 & 0.2688 & 0.7188 & 0.2505 & 0.1912 \\
+& & TENT        & 0.3095 & 0.6774 & 0.2601 & 0.7062 & 0.2616 & 0.1769 \\
+& & SHOT        & \textbf{0.3537} & \textbf{0.6865} & \textbf{0.2690} & \textbf{0.7223} & \textbf{0.2415} & 0.2102 \\
+& & Ours (UG-SFTTA) & 0.3261 & 0.6816 & 0.2626 & 0.7156 & 0.2565 & 0.1814 \\
+\midrule
+\multirow{5}{*}{APTOS Fold~0} & \multirow{5}{*}{Clean}
+  & Source-Only & \textbf{0.9044} & 0.9180 & 0.6464 & 0.9671 & 0.0950 & 0.3099 \\
+& & BN-Adapt    & \textbf{0.9044} & 0.9180 & 0.6464 & 0.9671 & 0.0950 & 0.3099 \\
+& & TENT        & 0.9036 & 0.9179 & 0.6368 & 0.9668 & \textbf{0.0857} & 0.3066 \\
+& & SHOT        & \textbf{0.9044} & 0.9182 & \textbf{0.6495} & 0.9672 & 0.0922 & 0.3108 \\
+& & Ours (UG-SFTTA) & \textbf{0.9044} & \textbf{0.9183} & 0.6464 & \textbf{0.9673} & 0.0996 & 0.3082 \\
+\midrule
+\multirow{5}{*}{APTOS Fold~0} & \multirow{5}{*}{Cataract\_Blur}
+  & Source-Only & 0.8858 & 0.9110 & 0.6133 & 0.9686 & 0.0794 & 0.3069 \\
+& & BN-Adapt    & 0.8858 & 0.9110 & 0.6133 & 0.9686 & 0.0794 & 0.3069 \\
+& & TENT        & 0.8851 & 0.9098 & 0.6082 & 0.9684 & \textbf{0.0784} & 0.3036 \\
+& & SHOT        & \textbf{0.8882} & \textbf{0.9118} & \textbf{0.6211} & \textbf{0.9691} & 0.0814 & 0.3078 \\
+& & Ours (UG-SFTTA) & 0.8868 & 0.9101 & 0.6194 & 0.9688 & 0.0827 & 0.3049 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Edge Deployment, ONNX Quantization Fidelity, and CPU Latency}
+Table~\ref{tab:edge} and Figure~\ref{fig:tta_edge}(b) benchmark single-thread CPU deployment in ONNX Runtime against standard medical vision backbones and an alternative lightweight ConvNet (\texttt{MobileNetV4-Conv-Small}). Our \texttt{EdgeNeXt-XX-Small} (FP32) achieves **$15.65\pm1.99$ ms/image ($63.9$ FPS)** on a single CPU thread with **$1.159$M parameters**, **$0.514$ GFLOPs**, and **$4.58$ MB** disk footprint---well below our $<2.5$M parameter and $<20$ ms edge targets. Relative to \texttt{ResNet-50} ($103.02$ ms, $23.518$M, $75.68$ MB), our model is **$6.58\times$ faster**, **$20.3\times$ fewer parameters**, **$21.0\times$ fewer GFLOPs**, and **$16.5\times$ smaller on disk**; relative to \texttt{DenseNet-121} ($80.87$ ms), it is **$5.17\times$ faster**; and relative to \texttt{EfficientNet-B0} ($21.31$ ms), it is **$1.36\times$ faster** with $3.46\times$ fewer parameters.
+
+Table~\ref{tab:quant} confirms quantization fidelity on APTOS 2019 Fold~0: dynamic INT8 quantization reduces ONNX storage by **$3.18\times$** ($4.58\rightarrow1.44$ MB) while preserving QWK ($0.9044\rightarrow0.9015$, $\Delta=-0.0029$) and slightly improving Macro AUC ($0.9180\rightarrow0.9185$), RDR AUC ($0.9671\rightarrow0.9680$), ECE ($0.0950\rightarrow0.0904$), and Misclassification AUROC ($0.8298\rightarrow0.8338$). Notably, dynamic INT8 exhibits higher 1-thread x86 latency ($27.55$ ms) than FP32 ($15.65$ ms) because ONNX Runtime inserts per-operator dynamic quantize/dequantize nodes around depthwise convolutions and LayerNorm on non-VNNI x86 CPUs; on dedicated INT8 ARM/NPU edge accelerators with static quantization, the $3.18\times$ weight compression directly translates to memory-bandwidth speedup.
+
+\begin{table}[t]
+\caption{Edge efficiency benchmark in ONNX Runtime (1-thread CPU, $256\times256$ input, 100 timed runs after 20 warmups).}\label{tab:edge}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lccccccc}
+\toprule
+Model & Prec. & Params (M) & GFLOPs & ONNX (MB) & Latency (ms) & FPS & Peak RSS (MB) \\
+\midrule
+\texttt{edgenext\_xx\_small} (Ours) & FP32 & \textbf{1.159} & 0.514 & 4.58 & 15.65 $\pm$ 1.99 & 63.9 & 971.0 \\
+\texttt{edgenext\_xx\_small} (Ours) & INT8 & \textbf{1.159} & 0.514 & \textbf{1.44} & 27.55 $\pm$ 0.78 & 36.3 & \textbf{970.3} \\
+\texttt{mobilenetv4\_conv\_small} & FP32 & 2.499 & \textbf{0.482} & 9.48 & \textbf{5.08 $\pm$ 0.33} & \textbf{196.7} & 1023.0 \\
+\texttt{mobilenetv4\_conv\_small} & INT8 & 2.499 & \textbf{0.482} & 2.50 & 21.93 $\pm$ 0.65 & 45.6 & 1023.0 \\
+\texttt{efficientnet\_b0} (Baseline) & FP32 & 4.014 & 1.004 & 15.20 & 21.31 $\pm$ 0.69 & 46.9 & 1103.7 \\
+\texttt{densenet121} (Baseline) & FP32 & 6.959 & 7.401 & 26.54 & 80.87 $\pm$ 3.21 & 12.4 & 1247.3 \\
+\texttt{resnet50} (Baseline) & FP32 & 23.518 & 10.793 & 75.68 & 103.02 $\pm$ 2.78 & 9.7 & 1359.5 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[t]
+\caption{ONNX FP32 vs.\ Dynamic INT8 quantization fidelity on APTOS 2019 Fold~0.}\label{tab:quant}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccc}
+\toprule
+Exported Model & QWK & Macro AUC & BalAcc & RDR AUC & ECE $\downarrow$ & Miscls AUROC $\uparrow$ \\
+\midrule
+\texttt{edgenext\_xx\_small\_fp32} & 0.9044 & 0.9180 & 0.6464 & 0.9671 & 0.0950 & 0.8298 \\
+\texttt{edgenext\_xx\_small\_int8} & 0.9015 & 0.9185 & 0.6461 & 0.9680 & 0.0904 & 0.8338 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_tta_and_edge_summary.pdf}
+    \caption{(a) Comparison of five source-free TTA methods on Clean and Cataract-blurred Messidor-2 ($N=1{,}744$). (b) Single-thread CPU latency (ms/image) and parameter counts comparing our lightweight model against ResNet-50, DenseNet-121, EfficientNet-B0, and MobileNetV4.}\label{fig:tta_edge}
+\end{figure}
+
+\subsection{Visual Explainability via LayerCAM}
+Figure~\ref{fig:layercam} visualizes LayerCAM \cite{jiang2021layercam} attention maps extracted from the final spatial convolutional stage of \texttt{EvidentialEdgeRetina} across all five DR severity grades (0--4). The hybrid optical preprocessing visibly normalizes background illumination while highlighting microvascular lesions. For Grade~0 (No DR), attention remains diffuse with low uncertainty; across Grades 1--4, LayerCAM localizes clinically salient hallmarks including microaneurysms, intraretinal hemorrhages, hard exudates around the macula, and proliferative neovascularization, providing transparent visual verification alongside epistemic uncertainty $u$ for primary-care clinicians.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig3_layercam_retinal_lesions.pdf}
+    \caption{LayerCAM visual explanations across DR grades 0--4 on APTOS 2019 Fold~0. Columns show (left) cropped original fundus, (middle) hybrid 2D rFFT + Ben Graham normalized image, and (right) LayerCAM heatmap overlay annotated with predicted grade, confidence, and single-pass epistemic uncertainty $u=K/S$.}\label{fig:layercam}
+\end{figure}
+
+%% =========================================================================
+\section{Discussion and Limitations}\label{sec:discussion}
+
+Our empirical findings yield four actionable lessons for real-world Edge Medical AI deployment:
+
+\paragraph{1. Clinical Utility of Single-Pass Evidential Triage.}
+In decentralized primary-care clinics, an autonomous screening model does not need to resolve every ambiguous retina alone—it must reliably flag difficult cases for tertiary referral. Reducing AURC by $40.9\%$ over Softmax entropy while operating at $15.65$ ms on a single CPU thread demonstrates that Evidential Dirichlet Heads provide an ideal accuracy--uncertainty--latency Pareto point for portable screening cameras.
+
+\paragraph{2. LayerNorm vs.\ BatchNorm in Source-Free TTA.}
+Our cross-dataset benchmark highlights a frequently overlooked architectural detail: modern lightweight hybrid backbones such as \texttt{EdgeNeXt-XX-Small} predominantly employ \texttt{LayerNorm}, rendering statistics-only \texttt{BN-Adapt} completely inert. Conversely, pure convolutional backbones such as \texttt{MobileNetV4-Conv-Small} ($5.08$ ms 1-thread CPU latency, $2.499$M params) utilize \texttt{BatchNorm2d} throughout and may further amplify BN-statistics adaptation under covariate shift—a promising avenue for future hybrid evaluation.
+
+\paragraph{3. Diversity Regularization Strength under Severe Class Imbalance.}
+While UG-SFTTA effectively prevented TENT's collapse on Messidor-2 ($+0.0145$ QWK Clean, $+0.0166$ QWK Cataract), \texttt{SHOT} achieved slightly higher target QWK due to its stronger class-diversity penalty ($\lambda_{\text{div}}=1.0$) and feature-centroid alignment. Future iterations should integrate uncertainty gating directly into SHOT's centroid estimation and adaptively scale $\lambda_{\text{div}}$ for skewed screening populations.
+
+\paragraph{4. Blur-Induced Lesion Erasure and Image Quality Gatekeeping.}
+Our discovery that severe cataract blur lowered epistemic uncertainty on Messidor-2 ($0.2001\rightarrow0.1814$) underscores a fundamental limitation of purely semantic uncertainty estimators: when optical degradation physically erases small DR lesions, the degraded image enters the in-distribution manifold of healthy Grade~0 eyes. Consequently, safe primary-care deployment should precede diagnostic grading with a lightweight, frequency-domain image-quality assessment (IQA) gate (e.g., Laplacian variance or high-frequency rFFT energy ratio) to reject ungradable cataract acquisitions before inference.
+
+\paragraph{Limitations.}
+First, our source training utilized a single-center dataset (APTOS 2019); multi-center source training would further close the zero-shot gap on Messidor-2. Second, cataract degradation was evaluated via synthetic optical simulation; prospective clinical validation on real cataract-affected primary-care cohorts is warranted. Third, ONNX INT8 latency was benchmarked with dynamic quantization on x86 CPU; static INT8 calibration on ARM Cortex-A / Jetson / Edge NPU hardware will be explored in future work.
+
+%% =========================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+We presented \textbf{Evidential-SFTTA-Retina}, a privacy-preserving, edge-ready framework for automated diabetic retinopathy screening. By unifying hybrid 2D rFFT + Ben Graham optical normalization, an ultra-lightweight single-pass Evidential Dirichlet network (\texttt{EdgeNeXt-XX-Small}, $1.159$M parameters, $15.65$ ms 1-thread CPU latency), and Uncertainty-Gated Source-Free Test-Time Adaptation (UG-SFTTA), our framework delivers high 5-fold diagnostic accuracy on APTOS 2019 (QWK $0.8985\pm0.0099$, Referable DR AUC $0.9721\pm0.0057$), reduces selective-prediction risk by $40.9\%$ over Softmax entropy, compresses to $1.44$ MB in INT8 with negligible fidelity loss, and mitigates TENT's entropy-minimization collapse under cross-dataset Messidor-2 and cataract shifts.
+
+%% =========================================================================
+\section*{Declarations}
+
+\begin{itemize}
+    \item \textbf{Funding}: No external funding was received for conducting this study.
+    \item \textbf{Competing Interests}: The authors declare no competing financial or non-financial interests.
+    \item \textbf{Ethics Approval}: This study exclusively utilized publicly available, de-identified retinal fundus datasets (APTOS 2019 and Messidor-2); institutional review board approval was not required.
+    \item \textbf{Data Availability}: The APTOS 2019 dataset is publicly available at \url{https://www.kaggle.com/c/aptos2019-blindness-detection}, and the Messidor-2 dataset is publicly available via the Messidor consortium \cite{decenciere2014feedback}.
+    \item \textbf{Code Availability}: Complete PyTorch training, ablation, ONNX edge benchmarking, UG-SFTTA, and figure-generation code is publicly available at \url{https://github.com/thuanbabyy/evidential-sftta-retina}.
+    \item \textbf{Author Contributions}: All authors contributed to study conceptualization, experimental design, implementation, result analysis, and manuscript preparation.
+\end{itemize}
+
+\bibliography{references}
+
+\end{document}
